@@ -2,6 +2,28 @@
 
 *Audit du code au 8 septembre 2026 (branche `main`, commit unique `0133173` « initial commit »). Document de référence pour la roadmap « ECM complet avec WebDAV fonctionnel ».*
 
+> ## ⚠️ Rectificatif du 27 décembre 2026 — les verdicts WebDAV de ce document ne tiennent pas
+>
+> Un état vérifié par exécution a été établi le 27 décembre 2026 :
+> **[`ETAT_WEBDAV_2026-12-27.md`](ETAT_WEBDAV_2026-12-27.md)**. Il remplace ce document pour tout
+> ce qui touche à WebDAV. Trois choses à savoir avant de lire la suite :
+>
+> 1. **Ce document décrit la branche `claude/ecm-webdav-analysis-vy4196` au 10 septembre.** Le
+>    travail WebDAV s'est poursuivi sur une autre branche, `claude/amazing-brown-9qymkv`
+>    (54 commits d'avance sur `main`). Les phrases sur l'authentification (« mot de passe seul »,
+>    « clé d'API refusée ») restent vraies ici et sur `main` ; elles sont fausses sur cette branche.
+> 2. **Le « parcours bureautique validé de bout en bout » n'avait été essayé qu'avec `curl`**, ni
+>    avec un poste Windows, ni avec Word. Les mentions « ✅ Fermé », « ✅ Opérationnel, testé » et
+>    « ✅ Parcours validé » portées le 10 septembre sur le WebDAV de l'ECM sont **retirées**.
+>    D'après les essais faits ensuite par le projet sur un poste Windows, le code de la présente
+>    branche ne permet ni d'ouvrir les dossiers ni de créer un fichier depuis l'Explorateur : les
+>    deux causes (dossiers sans date de modification, verrou refusé sur un nom encore libre) y sont
+>    toujours présentes, et ne sont corrigées que sur l'autre branche.
+> 3. **Refuser les fichiers temporaires (403) n'est pas les prendre en charge** : c'est ce refus qui
+>    empêche l'enregistrement par fichier temporaire puis renommage.
+>
+> Les passages concernés sont annotés sur place, à la date du 27/12/2026.
+
 > ## ⚠️ Addendum du 10 septembre 2026 — ce document est un instantané daté
 >
 > Cet audit décrit le dépôt au commit `0133173`. Il a été suivi de la livraison
@@ -27,7 +49,7 @@
 > | Constat § 1.3 | État au 10/09/2026 | Preuve |
 > |---|---|---|
 > | **1.** L'ECM n'a aucune exposition « système de fichiers » | ✅ **Fermé** — `aite_ecm_webdav` monte le plan de classement, les dossiers et les documents | SC-11.0 à SC-11.25 |
-> | **2.** WebDAV non prêt pour Word/Excel/Finder : verrous factices, pas d'ETag, fichiers temporaires | ✅ **Fermé** — verrous réels adossés au check-out ECM (423 sur écriture concurrente), ETag = SHA-256 de la version, `Last-Modified` RFC 1123, fichiers `~$…`/`.tmp` refusés en 403 | SC-11.12 à SC-11.19 |
+> | **2.** WebDAV non prêt pour Word/Excel/Finder : verrous factices, pas d'ETag, fichiers temporaires | ✅ **Fermé** — verrous réels adossés au check-out ECM (423 sur écriture concurrente), ETag = SHA-256 de la version, `Last-Modified` RFC 1123, fichiers `~$…`/`.tmp` refusés en 403. **⚠️ 27/12/2026 — verdict retiré** : essayé avec `curl` seulement, non prêt pour un poste réel (rectificatif en tête) | SC-11.12 à SC-11.19 |
 > | **4.** La machine à états du courrier n'utilise que 4 de ses 6 statuts | ✅ **Fermé** — « En traitement » posé au franchissement d'étape, « Validé » retiré | ANO-08 |
 > | **8.** Aucune rétention, archivage légal, scellement ni conformité | ✅ **Fermé** — `aite_ecm_records` (DUA, sort final, gel juridique, bordereaux, archives physiques) et `aite_ecm_sae` (sceaux SHA-256 chaînés, export SEDA 2.1), testés | SC-06, SC-07 |
 >
@@ -92,7 +114,7 @@ Le dépôt contient **deux produits emboîtés** : une suite de gestion du courr
 | Validation | ✅ Opérationnel, testé | contrôle serveur systématique ; commentaire ouvert à tout lecteur |
 | GED courrier | 🟡 Opérationnel, testé | suppression sans garde-fou, MIME par extension, pas de dédoublonnage |
 | WebDAV courrier | 🟡 Partiel | cf. §5 : classe 1 partielle, classe 2 annoncée mais factice, HTTP non testé — **inchangé au 10/09** (ni ETag ni verrou réel) |
-| **WebDAV ECM** *(livré après l'audit)* | ✅ **Opérationnel, testé** | `aite_ecm_webdav` : plan de classement monté, verrous adossés au check-out, ETag SHA-256, 32 cas protocolaires sur 32 ; n'accepte que le mot de passe (pas de clé d'API, donc 2FA incompatible) |
+| **WebDAV ECM** *(livré après l'audit)* | ✅ **Opérationnel, testé** — **⚠️ 27/12/2026 : à lire « conforme au niveau du protocole, essayé avec `curl` »** ; non validé sur poste réel, voir [`ETAT_WEBDAV_2026-12-27.md`](ETAT_WEBDAV_2026-12-27.md) | `aite_ecm_webdav` : plan de classement monté, verrous adossés au check-out, ETag SHA-256, 32 cas protocolaires sur 32 ; n'accepte que le mot de passe (pas de clé d'API, donc 2FA incompatible) |
 | Tableau de bord | ✅ Opérationnel | KPI « en cours » et « délai moyen » approximatifs |
 | Capture e-mail, OCR, Réponses | 🟡 Livrés, **0 test** | défauts de conception (duplication, file OCR bloquante, PDF sans destinataire) |
 | Signature (Sign), Portail | 🟡 Optionnels, **0 test** | trous de contrôle d'accès, PDF signé non rapatrié, jetons permanents |
@@ -449,11 +471,11 @@ distingue les **deux** points d'entrée, celui de l'ECM ayant été livré depui
 |---|---|---|---|
 | Consultation / téléchargement via rclone, cadaver, navigateur | **Fonctionnel** | ✅ Fonctionnel | ✅ Inchangé |
 | Dépôt d'un PDF/DOCX via rclone ou `curl` | **Fonctionnel** | ✅ Fonctionnel, **relisible au chemin déposé** | ✅ Inchangé |
-| Montage lecteur réseau Windows/macOS et édition directe dans Word/Excel | **Non fiable** (points 6, 7, 8, 11) | ✅ **Parcours validé** de bout en bout (SC-11.8 à SC-11.19) — montage sur poste réel non rejoué | ⚠️ Toujours non fiable |
+| Montage lecteur réseau Windows/macOS et édition directe dans Word/Excel | **Non fiable** (points 6, 7, 8, 11) | ✅ **Parcours validé** de bout en bout (SC-11.8 à SC-11.19) — montage sur poste réel non rejoué. **⚠️ 27/12/2026 — retiré** : séquence jouée avec `curl` ; d'après les essais du projet sur poste Windows, cette branche échoue dès l'ouverture des dossiers et la création d'un fichier | ⚠️ Toujours non fiable |
 | Accès WebDAV au référentiel ECM (plan de classement, documents, dossiers métier) | **Absent** | ✅ **Livré** — `aite_ecm_webdav` | *(sans objet)* |
 | Verrouillage collaboratif réel (LOCK ↔ check-out) | **Absent** | ✅ **Livré** — 423 sur écriture concurrente | ❌ **Toujours absent** (vérifié 10/09) |
 | `getetag` | *(point 8)* **Absent** | ✅ **Livré** — SHA-256 de la version | ❌ **Toujours absent** (vérifié 10/09) |
-| Gestion des fichiers temporaires Office/Finder | **Absente** | ✅ **Livrée** — `~$…` et `.tmp` refusés en 403 | ❌ Toujours absente |
+| Gestion des fichiers temporaires Office/Finder | **Absente** | ✅ **Livrée** — `~$…` et `.tmp` refusés en 403. **⚠️ 27/12/2026 — inexact** : refuser n'est pas gérer, l'enregistrement par fichier temporaire puis renommage est refusé | ❌ Toujours absente |
 | Authentification entreprise (2FA, SSO, clés API) | **Absent** | ❌ **Toujours absent** — clé d'API refusée en 401 alors que l'API REST l'accepte en 200 (vérifié 10/09) | ❌ Toujours absent |
 | Conformité RFC 4918 classe 1 | **Partielle** | ✅ Conforme sur les verbes exercés | ⚠️ Toujours partielle |
 | Conformité RFC 4918 classe 2 (verrous) | **Annoncée mais non implémentée** | ✅ **Implémentée** — `LOCK`/`UNLOCK` adossés au check-out | ❌ Toujours annoncée seulement |
@@ -611,7 +633,7 @@ Classement : **Bloquant** = empêche l'objectif ou expose des données ; **Majeu
 | # | Gravité | Domaine | Constat | Référence | **État au 10/09/2026** |
 |---|---|---|---|---|---|
 | 1 | Bloquant | WebDAV | Référentiel ECM non exposé | `aite_courrier_webdav/models/aite_courrier_webdav.py:92-120` | ✅ **Fermé** — `aite_ecm_webdav` expose le plan de classement (SC-11) |
-| 2 | Bloquant | WebDAV | Verrous factices annoncés classe 2 ; pas d'ETag ; fichiers temporaires Office/Finder créent des documents ou échouent en 409 | `controllers/webdav.py:180,251-267`, `models/…:216-245` | ✅ **Fermé pour l'ECM** (verrous réels, ETag SHA-256, `~$…`/`.tmp` en 403) · ❌ **ouvert pour le courrier**, vérifié 10/09 |
+| 2 | Bloquant | WebDAV | Verrous factices annoncés classe 2 ; pas d'ETag ; fichiers temporaires Office/Finder créent des documents ou échouent en 409 | `controllers/webdav.py:180,251-267`, `models/…:216-245` | ✅ **Fermé pour l'ECM** (verrous réels, ETag SHA-256, `~$…`/`.tmp` en 403) · ❌ **ouvert pour le courrier**, vérifié 10/09 · **⚠️ 27/12/2026 — rouvert pour l'ECM** (rectificatif en tête) |
 | 3 | Bloquant | WebDAV | Comptes 2FA/SSO exclus ; pas de clés d'API ; ré-authentification et `commit` par requête | `controllers/webdav.py:85-106` | ❌ **Ouvert** — clé d'API refusée en 401 par le WebDAV, acceptée en 200 par l'API REST (vérifié 10/09) ; 2FA/SSO donc exclus |
 | 4 | Bloquant | Sécurité | Partages externes lisibles (URL comprise) par tous les rôles ECM ; consultation seule non contraignante ; filigrane en repli silencieux | `aite_ecm_share/security/`, `controllers/share.py:34-47` | ❌ **Ouvert** — `aite_ecm_share/security/` ne contient toujours aucun `ir.rule` (vérifié 10/09) |
 | 5 | Bloquant | Sécurité | Dossiers métier (RH inclus) et historique de circuit sans règle de visibilité | `aite_ecm_dossier/security/`, `aite_ecm_workflow/security/` | 🟡 **Partiel** — les dossiers métier ont désormais leurs règles ; `aite_ecm_workflow/security/` n'en a toujours aucune (vérifié 10/09) |

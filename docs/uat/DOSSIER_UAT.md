@@ -4,6 +4,18 @@
 **Version testée** : branche `claude/ecm-webdav-analysis-vy4196`, 28 modules  
 **Socle** : Odoo 18.0 Community, PostgreSQL 16, Python 3.11
 
+> **⚠️ Rectificatif du 27 décembre 2026.** La campagne WebDAV de ce dossier (SC-11) a été jouée avec
+> `curl` : elle établit ce que répond le serveur, pas le fonctionnement sur un poste de travail. Les
+> formules « parcours bureautique complet, validé de bout en bout », « depuis l'explorateur Windows »
+> et « ouverture dans Word » étaient donc **inexactes** : aucun essai n'a été fait avec un poste
+> Windows ni avec Word, et la phrase « aucune anomalie produit n'est ouverte » ne tient plus. D'après
+> les essais menés ensuite par le projet sur un poste Windows, le code de cette branche ne permet ni
+> d'ouvrir les dossiers ni de créer un fichier depuis l'Explorateur. L'état vérifié au 27 décembre
+> 2026, toutes branches confondues, est dans
+> [`docs/audit/ETAT_WEBDAV_2026-12-27.md`](../audit/ETAT_WEBDAV_2026-12-27.md). Les passages concernés
+> sont annotés ci-dessous. Le reste du dossier décrit fidèlement la campagne du 9 septembre sur la
+> branche indiquée.
+
 Ce dossier est **réutilisable** : chaque scénario est numéroté, décrit pas à pas, avec son résultat
 attendu, sa capture d'écran de référence et une colonne à remplir à chaque campagne. Les captures
 portent un bandeau d'étiquette reprenant l'identifiant du scénario.
@@ -38,10 +50,13 @@ Il satisfait désormais l'intégralité de la campagne protocolaire, **parcours 
 compris** : dépôt d'un fichier neuf, relecture au même chemin, versionnage, verrou exclusif, refus
 d'écriture concurrente, déplacement, renommage et mise en corbeille.
 
+> **Rectificatif du 27/12/2026.** « Parcours bureautique complet » désigne ici une suite de requêtes
+> `curl` qui imite ce parcours. Rien n'a été essayé depuis un poste Windows ni depuis Word.
+
 Le banc de tests automatisés, qui masquait ces régressions (ANO-02), a été remis en état : les trois
 causes de faux échecs sont supprimées et la suite sert désormais de socle de non-régression.
 
-**Réserves subsistantes.** Aucune anomalie produit n'est ouverte. Les seules limites tiennent à
+**Réserves subsistantes.** Aucune anomalie produit n'est ouverte *(affirmation retirée le 27/12/2026 : des défauts ont été confirmés depuis sur cette branche, voir le rectificatif en tête)*. Les seules limites tiennent à
 l'environnement de recette, décrites au § 2.3 : génération PDF, OCR image, SMTP/IMAP, instance
 Nextcloud réelle et passerelles Odoo Enterprise n'ont pas pu être exercées de bout en bout.
 
@@ -334,6 +349,12 @@ deux fois de suite sans réinitialisation intermédiaire pour vérifier son idem
 depuis l'explorateur Windows, relecture au même chemin, ouverture dans Word, verrouillage
 automatique, enregistrement créant une nouvelle version, refus d'écriture concurrente pour un
 collègue (423), libération, reprise par le collègue. **12 cas sur 12 conformes.**
+
+> **Rectificatif du 27/12/2026.** Ces douze cas sont des requêtes `curl` qui reproduisent la séquence
+> attendue d'un poste de travail. Aucun n'a été joué depuis l'Explorateur Windows ni depuis Word : le
+> titre « validé de bout en bout » et les mots « depuis l'explorateur Windows » et « ouverture dans
+> Word » étaient inexacts. Les lignes SC-11.30 à SC-11.32 de la grille de recette (poste de travail)
+> restent à jouer.
 
 > **Note sur la résolution des noms.** Le serveur expose les documents sous `RÉFÉRENCE - Titre.ext`
 > alors qu'un client dépose ou renomme sous le nom qu'il a lui-même choisi. Quatre clés de
