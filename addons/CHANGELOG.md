@@ -1,5 +1,30 @@
 # Changelog — AITE Courrier / AITE ECM
 
+## 18.0.2.1.20 — Pas de filigrane, pas de fichier
+
+Lot « confidentialité », troisième volet (S-08). Quand le filigrane d'un lien
+de partage ne pouvait pas être posé, l'original partait sans mention. Il n'est
+plus remis.
+
+- **fix(ecm_share)** : un PDF qui doit porter un filigrane le porte, ou le
+  destinataire voit une page « Lien indisponible ». Le motif est écrit au
+  journal d'audit (« Accès par lien refusé »).
+- **fix(ecm_share)** : le filigrane d'un document Confidentiel ou Secret est
+  décidé au moment de servir. Reclasser le document suffit, même pour un lien
+  déjà envoyé.
+- **fix(ecm_share)** : le filigrane tombe toujours dans la partie visible de la
+  page, avec la date et l'identifiant du lien sur leur propre ligne. Le contenu
+  d'origine est isolé : un contenu mal fermé ne le masque plus. Les tampons et
+  annotations du PDF restent affichés par-dessus.
+- **fix(ecm_share)** : le quota ne compte que les fichiers réellement remis,
+  ni les refus ni les aperçus automatiques de messagerie.
+
+**Ce qui change** : un PDF protégé par un mot de passe ou abîmé ne se partage
+plus si le filigrane est demandé. C'est aussi le cas d'un PDF chiffré en AES
+qui s'ouvre sans mot de passe (impression restreinte), sauf si `pycryptodome`
+est installé dans le Python d'Odoo ; Odoo ne l'installe pas. Un document Confidentiel ou Secret qui n'est
+pas un PDF ne se partage plus par lien : le convertir en PDF d'abord.
+
 ## 18.0.2.1.19 — Un lien de partage suit les droits de son document
 
 Lot « confidentialité », deuxième volet (S-07).

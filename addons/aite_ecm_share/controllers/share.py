@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 from odoo import http
+from odoo.exceptions import UserError
 from odoo.http import request
 
 
@@ -31,12 +32,23 @@ class EcmShareController(http.Controller):
         if not share:
             return request.render('aite_ecm_share.share_invalid', {},
                                   status=404)
-        filename, raw, mimetype = share._served_content()
-        share._register_access()
+        try:
+            filename, raw, mimetype = share._served_content()
+        except UserError as exc:
+            # Le motif va au journal, pas au destinataire.
+            share._register_refusal(exc.args[0] if exc.args else '')
+            return request.render('aite_ecm_share.share_invalid', {
+                'reason': "Ce document ne peut pas être remis par ce lien. "
+                          "Contactez la personne qui vous l'a envoyé."},
+                status=403)
         if share.view_only and mimetype != 'application/pdf':
             return request.render('aite_ecm_share.share_invalid', {
                 'reason': "Ce document n'est consultable qu'en PDF."},
                 status=403)
+        # Seul un fichier réellement remis est compté : ni un refus, ni une
+        # requête HEAD (aperçu de lien, antivirus de messagerie).
+        if request.httprequest.method != 'HEAD':
+            share._register_access()
         headers = [
             ('Content-Type', mimetype),
             ('Content-Length', str(len(raw))),
