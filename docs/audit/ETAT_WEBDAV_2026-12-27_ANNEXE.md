@@ -67,7 +67,8 @@
 | I-08 | D-07 |
 | I-09 | D15 |
 | § 5.2, autres constats | ECMDAV-19, ECMDAV-27, ECMDAV-28, WD-08 |
-| U-01 | hors campagnes : tournée des écrans, faite après ces relevés |
+| S-07, S-08, S-09 | hors campagnes : essais du 28 décembre, sans relevé ici |
+| U-01, U-02 | hors campagnes : tournées des écrans des 27 et 28 décembre |
 
 ## 2. Vérification contradictoire des défauts suspectés à la lecture
 

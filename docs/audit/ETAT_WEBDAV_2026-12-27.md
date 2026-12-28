@@ -2,6 +2,8 @@
 
 *Établi par exécution : trois serveurs Odoo 18 Community montés pour l'occasion, clients WebDAV réels, puis reproduction un par un des défauts suspectés. Ce document remplace, pour tout ce qui touche à WebDAV, l'état des lieux du 8 septembre et le dossier de recette du 9 septembre (voir le rectificatif au § 10).*
 
+*Complété le 28 décembre 2026 : § 1, § 5.4 (S-07 à S-09), § 5.8 et § 5.9. Pour poursuivre les travaux, partir de la [fiche de passation](REPRISE_WEBDAV.md), qui donne l'emplacement de chaque défaut et une piste de correction.*
+
 ---
 
 ## 1. En bref
@@ -12,7 +14,9 @@
    - **Word (Microsoft 365) n'a jamais été vu ouvrir puis enregistrer un document.** Le dernier constat fait sur un vrai poste Windows et consigné dans le dépôt (24 septembre) est un refus d'ouverture : Office bloque par défaut l'authentification que propose le serveur. Le remède, un réglage à poser sur chaque poste, est documenté mais noté « non vérifié » par le projet. Rien ici ne permet de le vérifier : le banc n'a ni Windows, ni Office, ni Mac.
    - **Des défauts confirmés font perdre ou mélanger des fichiers** dans des gestes courants : copier un fichier dans son propre dossier, déposer `Rapport.pdf` à côté de `Rapport.docx`, « déplacer et remplacer », synchroniser un dossier (§ 5.1).
    - **Le lecteur des courriers est nettement en retrait** : environ quatre pièces de démonstration sur dix ne peuvent pas être ouvertes, le verrou est factice, un enregistrement peut être perdu sans erreur, la suppression est définitive (§ 5.3).
-4. **Deux fuites de confidentialité** existent sur les trois lignes testées : la référence et l'objet d'un courrier confidentiel sont visibles de comptes qui n'y ont pas droit (§ 5.4). Le contenu des pièces, lui, reste protégé.
+4. **La confidentialité n'est pas tenue**, sur les trois lignes testées (§ 5.4).
+   - Le plus grave est hors WebDAV : **un simple agent peut télécharger des documents confidentiels qui lui sont refusés**, dès qu'ils ont un lien de partage externe, parce que ces liens sont lisibles par tout compte doté d'un rôle AITE (S-07). Dans le jeu de démonstration, huit documents sont dans ce cas, dont des certificats médicaux et des contrats de travail.
+   - La référence et l'objet d'un courrier confidentiel sont visibles de comptes qui n'y ont pas droit. Par WebDAV même, aucun contenu refusé n'a pu être lu.
 5. **`main` et ma branche de septembre sont derrière.** Sur `main`, un fichier déposé n'est pas retrouvé sous son nom. Ma branche de septembre, que j'avais déclarée validée « de bout en bout », ne l'était que par des requêtes `curl` : elle ne passerait pas sur un vrai poste Windows (§ 10).
 
 ---
@@ -40,7 +44,7 @@ Les deux seules demandes de fusion du dépôt (n° 1 et n° 2) ont été fusionn
 
 ## 3. Comment cet état a été établi
 
-- **Banc.** Odoo 18.0 Community (commit `8f3ff816` du 26/12/2026), PostgreSQL 16, Python 3.12. Trois serveurs, un par ligne (`main`, branche récente, ma branche), 25 modules `aite_*` chacun, jeu de démonstration du projet (12 comptes, 9 dossiers racine, environ 140 documents, 109 courriers). Les essais destructifs ont été faits sur des copies privées.
+- **Banc.** Odoo 18.0 Community (commit `8f3ff816` du 26/12/2026), PostgreSQL 16, Python 3.12. Trois serveurs, un par ligne (`main`, branche récente, ma branche), 25 modules `aite_*` chacun, jeu de démonstration du projet (12 comptes, 9 dossiers racine, environ 140 documents, 109 courriers ; jeu incomplet, sans partages, dossiers métier ni gels, sa génération s'étant bloquée : I-05). Les essais destructifs ont été faits sur des copies privées.
 - **Trois passes.** Six lectures du code sans exécution (liste de défauts *suspectés*) ; six campagnes d'essais réels ; puis reproduction contradictoire des défauts suspectés, avec « non confirmé » comme verdict par défaut. J'ai rejoué moi-même les constats principaux sur une copie privée de la branche récente (parcours de base, E-01, E-02, E-04, B-02, C-01, C-02).
 - **Clients.** curl 8.5, rclone 1.60.1, cadaver 0.24, davfs2 1.7.0 (lecteur monté), LibreOffice 24.2 à travers davfs2, litmus 0.13 (suite de conformité), Python (`urllib`, `requests`, `webdav4`).
 - **Émulations.** Les séquences de requêtes de l'Explorateur Windows, de Word et du Finder ont été rejouées avec leurs en-têtes (2 631 requêtes). Ce sont des émulations : elles disent ce que répond le serveur, pas comment réagit le vrai client.
@@ -88,7 +92,7 @@ Restrictions voulues et documentées : `COPY` refusé (403), formats limités à
 - Mot de passe ou **clé d'API Odoo** ; un compte à double authentification entre par sa clé.
 - Cache des vérifications réussies : 0,02 s par requête contre 0,4 s sur `main`. Listage complet par rclone : 5 s contre 44 s.
 - Aucun contournement trouvé. Aucun mot de passe ni clé en clair dans les journaux. Le blocage standard d'Odoo après une série d'échecs joue (60 s).
-- **Aucun document que l'application refuse à un compte n'a pu être lu ni listé par WebDAV** (neuf documents essayés avec un compte qui n'y a pas droit : 404 partout).
+- **Aucun document que l'application refuse à un compte n'a pu être lu ni listé par WebDAV** (neuf documents essayés avec un compte qui n'y a pas droit : 404 partout). Les liens de partage externe, eux, laissent passer (S-07).
 
 ### 4.4 Tests automatisés rejoués
 
@@ -99,7 +103,7 @@ Restrictions voulues et documentées : `COPY` refusé (403), formats limités à
 | **Branche récente** | **263** | **0** (deux exécutions) | 333 |
 | Ma branche | 152 | 2 avec la méthode du dépôt, 0 dans les conditions de septembre | 198 |
 
-Le script `docs/recette/run_tests.sh` compte deux entrées techniques par classe de test en plus des tests : les totaux déclarés dans la documentation (302, 322, 342, 349) sont donc gonflés, et 302 est périmé. Les deux échecs de ma branche viennent d'une dépendance de test non déclarée (`pypdf`) et d'un test qui n'est pas isolé du jeu de démonstration.
+Le script `docs/recette/run_tests.sh` compte deux entrées techniques par classe de test en plus des tests : les totaux déclarés dans la documentation (302, 322, 342, 349) sont donc gonflés, et 302 est périmé. Les deux échecs de ma branche viennent d'une dépendance de test non déclarée (`pypdf`) et d'un test qui n'est pas isolé du jeu de démonstration. Ne pas installer `pypdf` sur un serveur pour autant : une version récente supprime le filigrane des partages (S-08).
 
 Le scénario autonome du projet, `docs/recette/test_webdav.py`, donne sur la branche récente 67 contrôles réussis, 0 échec, 1 ignoré (sur `main` : 65, 2, 1).
 
@@ -164,12 +168,16 @@ Autres constats mineurs, reproduits sur la branche récente : un document finali
 
 | N° | Gr. | Lignes | Constat |
 |---|---|---|---|
+| **S-07** | **B** | trois lignes ; hors WebDAV (essayé sur la branche récente, mêmes droits sur les deux autres) | **Les liens de partage externe n'ont aucune règle d'accès.** Tout compte doté d'un rôle AITE (jusqu'au simple agent) peut les lire tous par l'API standard d'Odoo, puis télécharger sans mot de passe des documents qui lui sont refusés. Avec le compte `demo.agent1` : 30 liens lus, 12 vers des documents confidentiels refusés, 8 téléchargés (certificats médicaux, contrats de travail, pièce d'identité), filigrane compris. Il peut aussi rouvrir un lien expiré et en retirer le filigrane. En revanche, créer un lien sur un document refusé est bien bloqué. Déjà signalé en septembre (état des lieux, § 9, n° 4). |
 | **S-01** | M | trois lignes | Le lecteur ECM liste, sous `Courrier/<année>/`, un dossier au nom de la **référence d'un courrier confidentiel**, et l'application (ECM › Plan de classement, onglet Description) en donne **l'objet** à tous les rôles. Les pièces ne sont ni listées ni lisibles. |
 | **S-02** | M | trois lignes ; hors WebDAV | À chaque étape du circuit, tous les membres du rôle de l'étape reçoivent une activité dont la note cite **l'objet du courrier**, y compris ceux à qui la fiche est refusée. Cinq courriers de démonstration sont déjà dans ce cas sur la branche récente. |
 | **S-03** | M | trois lignes | Les rôles Assistant, Comptabilité, Signataire et Archiviste, en lecture seule sur les pièces de courrier, **remplacent le fichier d'une pièce** en écrivant sur son double ECM (204), sans ligne au journal du courrier et hors liste des formats admis (un `.zip` passe). Le rôle Audit est bien refusé ; une pièce finalisée est protégée. |
 | **S-04** | m | trois lignes | La détection de doublons révèle, à qui dépose le même contenu, la référence d'un document qu'il n'a pas le droit de voir. |
 | **S-05** | m | trois lignes | Quand un administrateur système connecte le lecteur avec son mot de passe, l'adresse publique du site (`web.base.url`) est réécrite avec l'adresse qu'il a utilisée. |
 | **S-06** | m | trois lignes | Un compte portail est accepté par WebDAV (la documentation annonce un refus) et voit la liste des références de ses propres courriers, sans pouvoir lire de pièce. |
+| **S-08** | m ; M avec `pypdf` 7 | trois lignes (même code) ; hors WebDAV | Quand le filigrane d'un partage ne peut pas être posé, **le document part sans filigrane**, avec une simple ligne au journal, même s'il est confidentiel. C'est le cas d'un PDF protégé par un mot de passe à l'ouverture ou abîmé, et de tous les PDF si `pypdf` 7 est installé sur le serveur (mesuré avec 7.4.2). Avec les bibliothèques qu'installe Odoo 18, un PDF ordinaire est bien filigrané. |
+| **S-09** | m | trois lignes ; hors WebDAV | L'historique des circuits n'a aucune règle d'accès : un agent en lit toutes les lignes par l'API (47 sur 47), commentaires compris. Le jeu de démonstration n'y contient rien sur un document refusé. |
+| **S-10** | **B** | trois lignes (code identique) ; hors WebDAV ; trouvé le 28/12, non recoupé par un tiers | **Les versions de document ne sont pas immuables.** Un compte doté d'un rôle AITE réécrit, par l'API standard, le champ `attachment_id` d'une version (ECM ou courrier) ou le contenu de sa pièce jointe Odoo : il lit alors n'importe quel fichier de la base, y compris celui d'un document qui lui est refusé, et remplace le fichier d'une version existante — même sur un document finalisé ou sous gel juridique — sans nouveau numéro de version ni ligne d'audit (seul reste le nom du dernier modificateur). Le contrôle d'intégrité signale après coup une version scellée altérée (bouton de la fiche ; tâche hebdomadaire). Correctifs : `write()` limité à `comment`, droit d'écriture retiré des deux `ir.model.access.csv`, `create()` exigeant une pièce jointe déjà rattachée, champs de liaison (`latest_version_id`, `courrier_piece_id`, `ecm_document_id`) refusés côté client. Mode opératoire détaillé : note privée remise au responsable, hors dépôt. |
 
 ### 5.5 Authentification (branche récente)
 
@@ -213,11 +221,26 @@ Relevé à la lecture de l'historique, non rejoué : du 24 septembre au 6 octobr
 
 ### 5.8 Écrans de l'application (hors WebDAV)
 
-J'ai ouvert dans un navigateur, sur la branche récente, toutes les entrées des menus Courrier et ECM, puis la première fiche de chaque liste et ses onglets : 32 entrées avec un compte qui a tous les rôles, 26 avec un simple agent. Aucune erreur, sauf une. C'est une tournée en lecture : aucun formulaire n'a été rempli.
+J'ai ouvert dans un navigateur, sur la branche récente, toutes les entrées des menus Courrier et ECM, puis la première fiche de chaque liste et ses onglets : 32 entrées avec un compte qui a tous les rôles, 26 avec un simple agent. Une première tournée, le 27 décembre, s'était faite sur un jeu incomplet, sans partages ni dossiers métier (défaut I-05) ; celle-ci a été refaite le 28 sur le jeu complet. Deux écrans ne fonctionnent pas. C'est une tournée en lecture : aucun formulaire n'a été rempli.
 
 | N° | Gr. | Lignes | Constat |
 |---|---|---|---|
-| **U-01** | M | trois lignes | Le menu **ECM › Preuve et archivage › Vérifier l'intégrité** est refusé à tout le monde, archiviste, auditeur et administrateur AITE compris (« No group currently allows this operation »). L'action est rattachée au journal de preuve, que personne n'a le droit de modifier. Le contrôle global de la chaîne de preuve n'est donc pas accessible depuis l'interface. Le bouton du même nom sur la fiche d'un document fonctionne. |
+| **U-01** | M | trois lignes | Le menu **ECM › Preuve et archivage › Vérifier l'intégrité** est refusé à tout le monde, archiviste, auditeur et administrateur AITE compris (« No group currently allows this operation »). L'action est rattachée au journal de preuve, que personne n'a le droit de modifier. Le contrôle global de la chaîne de preuve n'est donc pas accessible depuis l'interface. Le bouton du même nom sur la fiche d'un document fonctionne. Déclarer les groupes autorisés sur l'action suffit à le rétablir (essayé sur une copie). |
+| **U-02** | M | branche récente (mêmes droits sur les deux autres) | Pour un agent, **ECM › Documents › Partages externes** s'ouvre sur une erreur d'accès dès qu'un seul lien porte sur un document qu'il ne peut pas voir. La règle d'accès qui corrige S-07 répare aussi cet écran (essayé sur une copie). |
+
+### 5.9 Constats de septembre hors WebDAV
+
+L'état des lieux de septembre listait 22 constats (§ 9). Ceux qui pouvaient l'être simplement ont été revérifiés le 28 décembre sur la branche récente :
+
+| N° | Sujet | État sur la branche récente |
+|---|---|---|
+| 3 | Clés d'API et double authentification en WebDAV | fermé (§ 4.3) |
+| 4 | Partages externes | **ouvert**, bloquant : S-07, S-08 |
+| 5 | Dossiers métier et historique de circuit | dossiers métier : règles en place ; historique : ouvert (S-09) |
+| 10 | Filtre « À traiter par moi » | fermé : la recherche répond |
+| 14 | API REST | **ouvert** : clé encore acceptée dans l'adresse (`?api_key=`), en-tête CORS d'origine absent (essayés) ; détail des erreurs internes encore renvoyé (lu dans le code) |
+
+Les constats 1, 2 et 13 sont traités ailleurs dans ce rapport ou étaient déjà fermés. **Les autres (6 à 9, 11, 12, 15 à 22) n'ont pas été revérifiés sur cette branche.**
 
 ---
 
@@ -238,7 +261,7 @@ Le document `docs/ANALYSE_FLUX_WEBDAV_RESTANTS.md` de la branche récente liste 
 | F9 Suppression → archivage côté courrier | à faire | confirmé (C-04) |
 | F10 à F14 | à faire ou partiel | F12 (documentation) confirmé en plusieurs points ; F14 (aide au montage) non vérifiable ici |
 
-**Non listés par le projet et trouvés ici** : E-01, E-02, E-03, E-04, E-05, E-06, E-07, E-08, E-13, B-03, C-03, C-05, S-01, S-02, S-03, U-01.
+**Non listés par le projet et trouvés ici** : E-01, E-02, E-03, E-04, E-05, E-06, E-07, E-08, E-13, B-03, C-03, C-05, S-01, S-02, S-03, S-10, U-01.
 
 ---
 
@@ -246,6 +269,7 @@ Le document `docs/ANALYSE_FLUX_WEBDAV_RESTANTS.md` de la branche récente liste 
 
 1. **Réunir le code.** Avancer `main` sur la branche récente (aucun conflit), y fusionner les 17 tests réseau du courrier (aucun conflit, ils passent), puis reporter à la main le refus 415 et le champ en double de ma branche. Ne pas fusionner ma branche.
 2. **Corriger ce qui perd ou expose des données**, dans cet ordre :
+   - S-07, S-08 et S-10 (fuite et altération de contenu) : règles d'accès, refus de changer `document_id`/`attachment_id`, verrouillage des versions ;
    - C-01, une ligne à corriger, quatre pièces sur dix concernées ;
    - la façon dont le lecteur ECM nomme et retrouve les fichiers (E-01, E-02, E-07), puis le remplacement au déplacement (E-03) ;
    - E-04 et C-06 (report du 415, à compléter pour les fichiers binaires) ;

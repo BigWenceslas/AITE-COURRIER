@@ -11,7 +11,8 @@ sont incorporées en base64 — puis imprimé par Chromium sans affichage. Les
 captures référencées dans un chapitre sont regroupées en planche à la fin de ce
 chapitre, chacune sous son étiquette de scénario.
 
-Dépendances : ``playwright`` et un Chromium installé. Aucun convertisseur
+Dépendances : un Chromium et ``playwright``, pour Python ou à défaut pour Node
+(c'est le cas des conteneurs Claude Code, où seul Node l'a). Aucun convertisseur
 Markdown externe n'est requis : le sous-ensemble utilisé par le dossier est géré
 ici (titres, tableaux, listes, blocs de code, citations, emphase, code en ligne).
 """
@@ -19,6 +20,7 @@ import base64
 import html
 import mimetypes
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -316,6 +318,30 @@ def chromium():
     return str(candidats[0]) if candidats else None
 
 
+IMPRESSION_NODE = """
+const { chromium } = require('playwright');
+const [source, cible, entete, pied] = process.argv.slice(1);
+(async () => {
+  const navigateur = await chromium.launch();
+  const onglet = await navigateur.newPage();
+  await onglet.goto(source, { waitUntil: 'load' });
+  await onglet.pdf({ path: cible, format: 'A4', printBackground: true,
+    displayHeaderFooter: true, headerTemplate: entete, footerTemplate: pied,
+    margin: { top: '16mm', bottom: '16mm', left: '15mm', right: '15mm' } });
+  await navigateur.close();
+})().catch(erreur => { console.error(String(erreur)); process.exit(1); });
+"""
+
+
+def imprimer_avec_node(source):
+    """Même impression par le Playwright de Node, quand celui de Python manque."""
+    try:
+        subprocess.run(['node', '-e', IMPRESSION_NODE, source.resolve().as_uri(),
+                        str(TARGET), EN_TETE, PIED], check=True)
+    except (OSError, subprocess.CalledProcessError) as erreur:
+        sys.exit("playwright est requis, pour Python ou pour Node : %s" % erreur)
+
+
 def main():
     if not SOURCE.exists():
         sys.exit("Source introuvable : %s" % SOURCE)
@@ -328,7 +354,13 @@ def main():
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
-        sys.exit("playwright est requis : pip install playwright")
+        try:
+            imprimer_avec_node(temporaire)
+        finally:
+            temporaire.unlink(missing_ok=True)
+        print("PDF généré : %s (%.1f Mo)"
+              % (TARGET, TARGET.stat().st_size / (1024 * 1024)))
+        return
     try:
         with sync_playwright() as p:
             navigateur = p.chromium.launch(executable_path=chromium(),
