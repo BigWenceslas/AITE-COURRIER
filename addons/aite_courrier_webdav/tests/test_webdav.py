@@ -140,3 +140,33 @@ class TestWebdav(TransactionCase):
         # explicite (Forbidden) — les deux constituent un refus.
         with self.assertRaises(WebdavError):
             service_agent._courrier_by_reference(conf_courrier.reference)
+
+    def test_put_new_file_on_archived_courrier_leaves_nothing(self):
+        """Refus sur un courrier archivé : aucune pièce vide ne reste."""
+        agent = self.env['res.users'].with_context(
+            no_reset_password=True).create({
+                'name': "Agent réseau", 'login': "webdav_agent_archive",
+                'email': "webdav_agent_archive@aite.test",
+                'groups_id': [(6, 0, [self.env.ref(
+                    'aite_courrier_base.group_agent').id])]})
+        self.courrier.sudo().write({'state': 'ar'})
+        self.env.flush_all()
+        self.env.invalidate_all()
+        before = self.courrier.document_ids
+        with self.assertRaises(WebdavLocked):
+            self.Service.with_user(agent).put_file(
+                '%s/nouveau.pdf' % self.reference, b'%PDF-1.4 nouveau')
+        self.courrier.invalidate_recordset()
+        self.assertEqual(self.courrier.document_ids, before)
+
+    def test_delete_under_legal_hold_is_locked(self):
+        """Un gel juridique répond 423 avec son motif, pas une erreur 500."""
+        if 'aite.ecm.legal.hold' not in self.env \
+                or 'ecm_document_id' not in self.document._fields:
+            self.skipTest("gel juridique non installé")
+        self.env['aite.ecm.legal.hold'].create({
+            'name': "Contentieux réseau", 'document_ids': [
+                (6, 0, self.document.ecm_document_id.ids)]}).action_activate()
+        with self.assertRaises(WebdavLocked):
+            self.Service.delete_resource('%s/Rapport.pdf' % self.reference)
+        self.assertTrue(self.document.exists())

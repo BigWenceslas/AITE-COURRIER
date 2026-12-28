@@ -13,7 +13,7 @@ les droits de ``self.env.user`` (l'utilisateur authentifié en HTTP Basic).
 import base64
 
 from odoo import api, models, fields
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 
 #: Préfixe d'URL sous lequel le contrôleur expose l'arborescence.
 ROOT_PATH = '/webdav/aite_courrier'
@@ -220,27 +220,27 @@ class AiteCourrierWebdav(models.AbstractModel):
         courrier = self._courrier_by_reference(segments[0])
         filename = segments[1]
         document = self._document_by_filename(courrier, filename)
-        created = False
-        if not document:
-            base_name = filename.rsplit('.', 1)[0] if '.' in filename else filename
-            document = self.env['aite.courrier.document'].with_context(
-                audit_source='webdav').create({
-                    'name': base_name, 'courrier_id': courrier.id})
-            created = True
-        if document.is_locked:
-            if created:
-                document.unlink()
+        created = not document
+        # Vérifié avant de créer quoi que ce soit.
+        if document.is_locked if document else courrier.state == 'ar':
             raise WebdavLocked()
         datas = base64.b64encode(content or b'').decode()
         try:
-            document.with_context(audit_source='webdav').add_version(filename, datas)
+            # Création et première version ensemble : le contrôleur convertit
+            # l'erreur en réponse HTTP et la transaction est validée. Sans ce
+            # point de reprise, un refus laisserait une pièce sans version.
+            with self.env.cr.savepoint():
+                if created:
+                    document = self.env['aite.courrier.document'].with_context(
+                        audit_source='webdav').create({
+                            'name': filename.rsplit('.', 1)[0]
+                            if '.' in filename else filename,
+                            'courrier_id': courrier.id})
+                document.with_context(audit_source='webdav').add_version(
+                    filename, datas)
         except AccessError:
-            if created:
-                document.unlink()
             raise WebdavForbidden()
         except ValidationError as error:
-            if created:
-                document.unlink()
             raise WebdavConflict(str(error))
         return {'created': created}
 
@@ -261,7 +261,12 @@ class AiteCourrierWebdav(models.AbstractModel):
             if document.is_locked:
                 raise WebdavLocked()
             raise WebdavForbidden()
-        document.with_context(audit_source='webdav').unlink()
+        try:
+            document.with_context(audit_source='webdav').unlink()
+        except AccessError as error:
+            raise WebdavForbidden(str(error))
+        except UserError as error:                  # gel juridique
+            raise WebdavLocked(str(error))
         return True
 
     # ------------------------------------------------------------------ #

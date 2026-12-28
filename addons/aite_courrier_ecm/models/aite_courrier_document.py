@@ -6,9 +6,15 @@ rattaché au courrier (``res_model='aite.courrier'``). Les **pièces jointes ne
 sont pas dupliquées** : chaque version ECM pointe vers l'``ir.attachment`` de
 la version courrier correspondante.
 """
+import hashlib
 import logging
 
 from odoo import _, api, fields, models
+from odoo.exceptions import AccessError, UserError
+from odoo.tools.misc import clean_context
+
+from odoo.addons.aite_courrier_base.models.aite_system_fields_mixin import (
+    SYSTEM_CALL)
 
 _logger = logging.getLogger(__name__)
 
@@ -19,6 +25,10 @@ class AiteCourrierDocument(models.Model):
     ecm_document_id = fields.Many2one(
         comodel_name='aite.ecm.document', string="Document ECM",
         readonly=True, copy=False, index=True, ondelete='set null')
+
+    @api.model
+    def _system_fields(self):
+        return super()._system_fields() | {'ecm_document_id'}
 
     # ------------------------------------------------------------------ #
     # Classement : Courrier / <année> / <référence>
@@ -76,8 +86,11 @@ class AiteCourrierDocument(models.Model):
     # ------------------------------------------------------------------ #
     def _ecm_sync(self):
         """Crée ou met à jour le jumeau ECM, versions comprises."""
-        Document = self.env['aite.ecm.document'].sudo()
-        Version = self.env['aite.ecm.document.version'].sudo()
+        # Sans les ``default_*`` du contexte : ils viennent de l'utilisateur
+        # et s'appliqueraient ici avec les droits du système.
+        clean = self.with_context(clean_context(self.env.context))
+        Document = clean.env['aite.ecm.document'].sudo()
+        Version = clean.env['aite.ecm.document.version'].sudo()
         for piece in self:
             if not piece.courrier_id:
                 continue
@@ -87,6 +100,9 @@ class AiteCourrierDocument(models.Model):
                 ecm = Document.with_context(ecm_from_courrier=True).create(vals)
                 piece.sudo().write({'ecm_document_id': ecm.id})
             else:
+                # Réouverture d'abord : un document archivé a ses champs figés.
+                if self.env.context.get('ecm_reopen') is SYSTEM_CALL:
+                    piece._ecm_align_state(reopen=True)
                 ecm.with_context(ecm_from_courrier=True,
                                  documents_skip_sync=True).write(vals)
             # versions manquantes : même pièce jointe, pas de copie du fichier
@@ -94,13 +110,21 @@ class AiteCourrierDocument(models.Model):
             for version in piece.version_ids.sorted('id'):
                 if version.attachment_id.id in known:
                     continue
+                # Une copie de préservation a pu prendre ce numéro côté ECM :
+                # deux fichiers différents ne portent jamais le même.
+                label = version.version
+                if label in ecm.version_ids.mapped('version'):
+                    label = ecm._next_version_label()
                 mirror = Version.create({
                     'document_id': ecm.id,
-                    'version': version.version,
+                    'version': label,
                     'attachment_id': version.attachment_id.id,
                     'file_size': version.file_size,
                     'mime_type': version.mime_type,
-                    'sha256': getattr(version, 'sha256', False) or False,
+                    # Empreinte prise au moment du versement : sans elle, le
+                    # sceau de cette version ne prouverait rien.
+                    'sha256': hashlib.sha256(
+                        version.attachment_id.sudo().raw or b'').hexdigest(),
                     'uploaded_by': version.uploaded_by.id,
                     'upload_date': version.upload_date,
                     'comment': _("Pièce de courrier %s")
@@ -111,13 +135,22 @@ class AiteCourrierDocument(models.Model):
                 # scellement et les miroirs externes ignoreraient les pièces
                 # venues du courrier.
                 ecm._version_registered(mirror)
-            # état : une pièce verrouillée l'est aussi côté ECM
-            target = 'archived' if piece.courrier_id.state == 'ar' else (
-                'final' if piece.state in ('final', 'archived') else 'draft')
-            if ecm.state != target and ecm.version_ids:
-                ecm.with_context(ecm_from_courrier=True).sudo().write(
-                    {'state': target})
+            piece._ecm_align_state()
         return True
+
+    def _ecm_align_state(self, reopen=False):
+        """Une pièce verrouillée l'est aussi côté ECM. L'inverse demande une
+        réouverture explicite : un document finalisé ou archivé dans l'ECM ne
+        redescend pas parce que la pièce change."""
+        self.ensure_one()
+        ecm = self.ecm_document_id.sudo()
+        rank = ('draft', 'final', 'archived')
+        target = 'archived' if self.courrier_id.state == 'ar' else (
+            'final' if self.state in ('final', 'archived') else 'draft')
+        lowered = rank.index(target) < rank.index(ecm.state)
+        if ecm.state != target and ecm.version_ids and lowered == reopen:
+            ecm.with_context(ecm_from_courrier=True).write(
+                ecm._state_vals(target))
 
     def _ecm_try_sync(self):
         for piece in self:
@@ -137,18 +170,45 @@ class AiteCourrierDocument(models.Model):
         return pieces
 
     def write(self, vals):
+        reopened = self.filtered(
+            lambda p: p.state in ('final', 'archived')) \
+            if vals.get('state') == 'draft' else self.browse()
         res = super().write(vals)
+        reopened.with_context(ecm_reopen=SYSTEM_CALL)._ecm_try_sync()
         if not self.env.context.get('ecm_from_courrier') and (
                 {'name', 'state', 'folder_id', 'confidentiality_id'} & set(vals)):
             self._ecm_try_sync()
         return res
 
     def add_version(self, filename, datas):
+        for piece in self:
+            if not self.env.su and piece.sudo().ecm_document_id.is_locked:
+                raise AccessError(_(
+                    "Le document « %s » est finalisé ou archivé dans l'ECM : "
+                    "il ne reçoit plus de version.", piece.name))
         version = super().add_version(filename, datas)
         self._ecm_try_sync()
         return version
 
+    def _check_unlink_locked(self):
+        """Supprimer la pièce supprime le fichier de son document ECM : le
+        verrou et le gel juridique de ce dernier comptent aussi."""
+        super()._check_unlink_locked()
+        mirrors = self.sudo().ecm_document_id
+        held = mirrors._held_now() if hasattr(mirrors, '_held_now') \
+            else mirrors.browse()
+        if held:
+            raise UserError(_(
+                "Gel juridique actif : la pièce « %s » ne peut pas être "
+                "supprimée.", held[0].name))
+        locked = mirrors.filtered('is_locked')
+        if locked and not self._can_override_lock():
+            raise AccessError(_(
+                "Le document « %s » est finalisé ou archivé dans l'ECM : seul "
+                "un administrateur peut supprimer la pièce.", locked[0].name))
+
     def unlink(self):
+        self._check_unlink_locked()
         mirrors = self.mapped('ecm_document_id')
         # Les versions ECM pointent sur l'``ir.attachment`` de la version
         # courrier (fichier non dupliqué) avec ``ondelete='restrict'``. La
@@ -206,6 +266,11 @@ class AiteEcmDocument(models.Model):
         string="Expéditeur du courrier", store=True,
         related='courrier_piece_id.courrier_id.sender')
 
+    @api.model
+    def _system_fields(self):
+        return super()._system_fields() | {
+            'courrier_piece_id', 'courrier_reference', 'courrier_sender'}
+
     @api.depends('res_model', 'res_id')
     def _compute_courrier_piece(self):
         Piece = self.env['aite.courrier.document'].sudo()
@@ -215,22 +280,43 @@ class AiteEcmDocument(models.Model):
 
     def add_version(self, filename, datas, comment=False):
         """Une version ajoutée côté ECM est répercutée sur la pièce de
-        courrier (source unique)."""
+        courrier (source unique), sauf si la pièce est verrouillée.
+
+        Le document ECM peut être encore en brouillon alors que la pièce ne
+        l'est plus (courrier archivé) : on refuse. Seule une copie de
+        préservation, versée par le système sur un document lui-même figé, est
+        admise ; elle reste alors côté ECM."""
+        # Relevé avant le dépôt, pour chaque document.
+        preservation = self.filtered('is_locked') if self.env.su \
+            else self.browse()
+        mirrored = self.browse() \
+            if self.env.su and self.env.context.get('ecm_from_courrier') \
+            else self.filtered('courrier_piece_id')
+        for doc in mirrored:
+            if doc.courrier_piece_id.sudo().is_locked \
+                    and doc not in preservation:
+                raise AccessError(_(
+                    "La pièce de courrier « %s » est verrouillée : elle ne "
+                    "reçoit plus de version.", doc.name))
         version = super().add_version(filename, datas, comment)
-        if not self.env.context.get('ecm_from_courrier'):
-            for doc in self.filtered('courrier_piece_id'):
-                piece = doc.courrier_piece_id.sudo()
-                if version.attachment_id.id not in \
-                        piece.version_ids.mapped('attachment_id').ids:
-                    self.env['aite.courrier.document.version'].sudo().create({
-                        'document_id': piece.id,
-                        'version': version.version,
-                        'attachment_id': version.attachment_id.id,
-                        'file_size': version.file_size,
-                        'mime_type': version.mime_type,
-                        'uploaded_by': version.uploaded_by.id,
-                        'upload_date': version.upload_date,
-                    })
+        for doc in mirrored:
+            piece = doc.courrier_piece_id.sudo()
+            if piece.is_locked or doc in preservation:
+                continue
+            if version.attachment_id.id not in \
+                    piece.version_ids.mapped('attachment_id').ids:
+                label = version.version
+                if label in piece.version_ids.mapped('version'):
+                    label = piece._next_version_label()
+                self.env['aite.courrier.document.version'].sudo().create({
+                    'document_id': piece.id,
+                    'version': label,
+                    'attachment_id': version.attachment_id.id,
+                    'file_size': version.file_size,
+                    'mime_type': version.mime_type,
+                    'uploaded_by': version.uploaded_by.id,
+                    'upload_date': version.upload_date,
+                })
         return version
 
     def action_open_courrier(self):

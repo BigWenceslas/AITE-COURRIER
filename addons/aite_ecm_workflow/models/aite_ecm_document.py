@@ -64,7 +64,7 @@ class AiteEcmDocument(models.Model):
         for doc in self:
             if doc.type_id.wf_finalize and doc.state == 'draft':
                 doc.sudo().with_context(audit_source='system').write(
-                    {'state': 'final'})
+                    doc._state_vals('final'))
                 doc._audit(doc, _("Finalisé en fin de circuit"), 'ok',
                            doc.wf_circuit_id.name)
         return True

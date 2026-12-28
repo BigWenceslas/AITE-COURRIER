@@ -1,5 +1,56 @@
 # Changelog — AITE Courrier / AITE ECM
 
+## 18.0.2.1.18 — Une version déposée ne change plus
+
+Lot « confidentialité », premier volet (S-10). Les versions de document
+étaient présentées comme immuables, mais cette règle ne tenait que dans
+l'interface. Elle tient désormais sur le serveur, pour tous les rôles.
+
+**Mise à jour** : mettre à niveau toute la suite (droits et index changent).
+Une copie des fichiers sans mise à niveau de la base ne suffit pas.
+
+- **fix(ecm_document, ged)** : une version et son fichier ne peuvent être ni
+  créés directement, ni modifiés, ni supprimés par un utilisateur, manager et
+  administrateur compris. On dépose un fichier sur le document ; la purge
+  reste réservée au système.
+- **fix(base)** : les champs que tient le système ne s'écrivent plus depuis
+  l'extérieur (`aite.system.fields.mixin`) : dernière version, lien pièce ↔
+  document ECM, dates de cycle de vie, corbeille, réservation, conservation,
+  intégrité. Les boutons, les circuits et le miroir des courriers les tiennent
+  à jour. Imposer une règle de conservation demande le rôle Archiviste ou
+  Manager.
+- **fix(ecm_document)** : seuls le propriétaire d'un document, son créateur et
+  un manager en changent le propriétaire.
+- **fix(ecm_document, ged, core)** : « Finalisé » et « Archivé » tiennent
+  aussi côté serveur. Le retour en brouillon est réservé au manager pour un
+  document ECM, à l'administrateur pour une pièce de courrier. Une pièce
+  verrouillée ne change pas de courrier, et seul l'administrateur la supprime.
+  Seul l'administrateur sort un courrier des archives, et ses champs métier
+  (objet, expéditeur, confidentialité…) ne se modifient plus par l'API.
+- **fix(courrier_ecm)** : la pièce et son document ECM respectent chacun le
+  verrou de l'autre. Modifier la pièce ne rouvre plus un document finalisé
+  dans l'ECM, et la supprimer ne détruit plus un fichier finalisé, archivé ou
+  gelé. Une copie de préservation PDF/A reste côté ECM, avec son propre numéro
+  de version. Rouvrir un courrier archivé rouvre aussi ses documents ECM.
+- **fix(courrier_webdav)** : déposer un fichier dans un courrier archivé est
+  refusé sans laisser de pièce vide ; supprimer une pièce gelée répond
+  « verrouillé » avec le motif.
+- **fix(records)** : les dérogations techniques ne valent que pour le code
+  serveur.
+- **fix(sae)** : le contrôle d'intégrité compare le fichier à l'empreinte
+  scellée au dépôt. Les versions venues d'un courrier portent maintenant une
+  empreinte. **Celles déposées avant cette mise à jour n'en ont pas** : leur
+  intégrité passée ne peut pas être démontrée. Créer une copie PDF/A demande
+  le droit d'écriture sur le document.
+- **fix(ecm_document)** : le bouton « Doublons » ne liste que des documents que
+  l'utilisateur peut lire, et le fil du document n'en cite plus la référence.
+- **fix(ocr)** : « Réindexer » demande le droit d'écriture sur la pièce.
+
+**Ce qui change pour une intégration** : un import ou un script qui écrivait
+directement dans `aite.ecm.document.version` ou
+`aite.courrier.document.version` est refusé. Passer par `add_version` ou par
+l'API REST.
+
 ## 18.0.2.1.17 — Paramètres tient bon, la mise à jour aboutit
 
 La 2.1.16 corrigeait le plantage de **Paramètres** (*Octal escape sequences

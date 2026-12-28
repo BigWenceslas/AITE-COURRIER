@@ -12,6 +12,7 @@ class AiteEcmDocumentVersion(models.Model):
     """
 
     _name = 'aite.ecm.document.version'
+    _inherit = 'aite.version.mixin'
     _description = "Version de document ECM"
     _order = 'document_id, id desc'
 
@@ -21,7 +22,7 @@ class AiteEcmDocumentVersion(models.Model):
     version = fields.Char(string="Version", required=True)
     attachment_id = fields.Many2one(
         comodel_name='ir.attachment', string="Fichier", required=True,
-        ondelete='restrict')
+        ondelete='restrict', index=True)
     file_name = fields.Char(related='attachment_id.name',
                             string="Nom du fichier")
     file_data = fields.Binary(related='attachment_id.datas',
@@ -63,9 +64,11 @@ class AiteEcmDocumentVersion(models.Model):
         }
 
     def unlink(self):
+        self._check_version_unlink()
         # ``force_unlink`` : purge technique (corbeille, élimination, miroir
         # d'un objet source supprimé) — le verrou fonctionnel ne s'applique pas.
-        if not self.env.context.get('force_unlink'):
+        # Le drapeau n'est honoré qu'en ``sudo`` : un contexte vient du client.
+        if not (self.env.su and self.env.context.get('force_unlink')):
             for version in self:
                 if version.document_id.is_locked:
                     raise UserError(_(

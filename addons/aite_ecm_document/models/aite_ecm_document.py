@@ -19,7 +19,8 @@ class AiteEcmDocument(models.Model):
 
     _name = 'aite.ecm.document'
     _description = "Document ECM"
-    _inherit = ['mail.thread', 'mail.activity.mixin', 'aite.chatter.mixin']
+    _inherit = ['mail.thread', 'mail.activity.mixin', 'aite.chatter.mixin',
+                'aite.system.fields.mixin']
     _order = 'id desc'
 
     ALLOWED_EXTENSIONS = (
@@ -243,16 +244,22 @@ class AiteEcmDocument(models.Model):
 
     @api.depends('version_ids.sha256')
     def _compute_duplicates(self):
-        Version = self.env['aite.ecm.document.version'].sudo()
         for doc in self:
-            sha = doc.latest_version_id.sha256
-            dups = self.env['aite.ecm.document']
-            if sha:
-                others = Version.search([('sha256', '=', sha),
-                                         ('document_id', '!=', doc.id)])
-                dups = others.mapped('document_id').filtered('active')
+            dups = doc._same_content(doc.latest_version_id.sha256)
             doc.duplicate_ids = dups
             doc.duplicate_count = len(dups)
+
+    def _same_content(self, sha256):
+        """Autres documents portant ce contenu, parmi ceux que l'utilisateur
+        peut lire : la référence d'un document refusé ne doit pas lui être
+        révélée. L'empreinte se cherche avec les droits du système, puis les
+        documents avec ceux de l'utilisateur, société comprise."""
+        Document = self.env['aite.ecm.document']
+        if not sha256:
+            return Document
+        others = self.env['aite.ecm.document.version'].sudo().search([
+            ('sha256', '=', sha256), ('document_id', 'not in', self.ids)])
+        return Document.search([('id', 'in', others.document_id.ids)])
 
     def _compute_content_fulltext(self):
         for doc in self:
@@ -267,6 +274,42 @@ class AiteEcmDocument(models.Model):
     # ================================================================== #
     # CRUD
     # ================================================================== #
+    @api.model
+    def _system_fields(self):
+        return super()._system_fields() | {
+            'latest_version_id', 'version_count', 'confidentiality_code',
+            'final_date', 'archived_date', 'trashed_date', 'trashed_uid',
+            'checkout_user_id', 'checkout_date', 'checkout_expiry'}
+
+    def _check_lifecycle_write(self, vals):
+        """Le figement tient côté serveur, pas seulement par les boutons.
+
+        Un document finalisé ou archivé ne revient en arrière, et ne part à la
+        corbeille par écriture directe, que par un manager.
+        """
+        if self.env.su or self._is_manager():
+            return
+        for doc in self:
+            # Le propriétaire voit un document confidentiel et règle ses liens
+            # de partage : on ne s'attribue pas ce rôle soi-même.
+            if 'owner_id' in vals and vals['owner_id'] != doc.owner_id.id \
+                    and self.env.user not in (doc.owner_id | doc.create_uid):
+                raise AccessError(_(
+                    "Seuls le propriétaire du document « %s », son créateur "
+                    "et un manager peuvent en changer le propriétaire.",
+                    doc.name))
+            if doc.state not in ('final', 'archived'):
+                continue
+            if 'state' in vals and vals['state'] not in (
+                    doc.state, 'archived'):
+                raise AccessError(_(
+                    "Le document « %s » est finalisé ou archivé : seul un "
+                    "manager peut le remettre en brouillon.", doc.name))
+            if 'active' in vals and not vals['active']:
+                raise AccessError(_(
+                    "Le document « %s » est finalisé ou archivé : il ne se "
+                    "met pas à la corbeille.", doc.name))
+
     @api.model_create_multi
     def create(self, vals_list):
         Type = self.env['aite.ecm.document.type']
@@ -295,6 +338,7 @@ class AiteEcmDocument(models.Model):
         return docs
 
     def write(self, vals):
+        self._check_lifecycle_write(vals)
         touched = set(vals) & self._CONTENT_FIELDS
         for doc in self:
             if touched and doc.state == 'archived':
@@ -381,7 +425,9 @@ class AiteEcmDocument(models.Model):
     # ================================================================== #
     def _next_version_label(self):
         self.ensure_one()
-        return "v%d" % (len(self.version_ids) + 1)
+        numbers = [int(v.version[1:]) for v in self.version_ids
+                   if v.version[:1] == 'v' and v.version[1:].isdigit()]
+        return "v%d" % (max(numbers + [len(self.version_ids)]) + 1)
 
     def add_version(self, filename, datas, comment=False):
         """Crée la version v(n+1) depuis un contenu base64.
@@ -423,7 +469,9 @@ class AiteEcmDocument(models.Model):
             'res_id': self.id,
             'mimetype': self.MIME_BY_EXT.get(extension),
         })
-        version = self.env['aite.ecm.document.version'].create({
+        # Droits, verrou et format sont contrôlés ci-dessus : la version est
+        # créée par le système, puis rendue avec les droits de l'appelant.
+        version = self.env['aite.ecm.document.version'].sudo().create({
             'document_id': self.id,
             'version': self._next_version_label(),
             'attachment_id': attachment.id,
@@ -433,17 +481,16 @@ class AiteEcmDocument(models.Model):
             'comment': comment or False,
             'uploaded_by': self.env.user.id,
             'upload_date': fields.Datetime.now(),
-        })
+        }).with_env(self.env)
         self._audit(self, _("Ajout de version"), 'info',
                     _("%s — %s (%.0f Ko) — sha256 %s…") % (
                         version.version, filename, size / 1024.0, sha[:12]))
         self._version_registered(version)
-        duplicates = self.env['aite.ecm.document.version'].sudo().search([
-            ('sha256', '=', sha), ('document_id', '!=', self.id)])
-        if duplicates:
-            names = ', '.join(duplicates.mapped('document_id.reference'))
+        # Le fil est lu par d'autres : il ne cite aucune référence. Le bouton
+        # « Doublons » donne à chacun la liste de ce qu'il peut lire.
+        if self.with_user(self.env.user)._same_content(sha):
             self.message_post(body=_(
-                "⚠ Contenu identique détecté dans : %s") % names)
+                "⚠ Contenu identique à un autre document : voir « Doublons »."))
         return version
 
     def _version_registered(self, version):
@@ -477,23 +524,33 @@ class AiteEcmDocument(models.Model):
     # ================================================================== #
     # Cycle de vie
     # ================================================================== #
+    def _state_vals(self, state):
+        """État et dates qui vont avec. La conservation se calcule sur ces
+        dates : tout changement d'état, bouton, circuit ou miroir d'un
+        courrier, passe par ici. Un retour en brouillon les efface : elles
+        repartiront de la prochaine finalisation."""
+        self.ensure_one()
+        now = fields.Datetime.now()
+        return {
+            'state': state,
+            'final_date': (self.final_date or now)
+            if state in ('final', 'archived') else False,
+            'archived_date': (self.archived_date or now)
+            if state == 'archived' else False}
+
     def action_mark_final(self):
         for doc in self:
             if not doc.latest_version_id:
                 raise UserError(_("Impossible de finaliser sans version."))
             if doc.is_checked_out:
                 raise UserError(_("Libérez d'abord la réservation."))
-            doc.write({'state': 'final',
-                       'final_date': doc.final_date or fields.Datetime.now()})
+            doc._write_system(doc._state_vals('final'))
             self._audit(doc, _("Document finalisé"), 'ok', doc.reference)
         return True
 
     def action_mark_archived(self):
         for doc in self:
-            now = fields.Datetime.now()
-            doc.write({'state': 'archived',
-                       'final_date': doc.final_date or now,
-                       'archived_date': doc.archived_date or now})
+            doc._write_system(doc._state_vals('archived'))
             self._audit(doc, _("Document archivé"), 'ok', doc.reference)
         return True
 
@@ -502,10 +559,7 @@ class AiteEcmDocument(models.Model):
             raise AccessError(_(
                 "Seul un manager peut remettre un document en brouillon."))
         for doc in self:
-            # Le retour en brouillon annule le franchissement d'étape : les
-            # dates repartiront de la prochaine finalisation.
-            doc.write({'state': 'draft', 'final_date': False,
-                       'archived_date': False})
+            doc._write_system(doc._state_vals('draft'))
             self._audit(doc, _("Retour en brouillon"), 'warn', doc.reference)
         return True
 
@@ -530,7 +584,7 @@ class AiteEcmDocument(models.Model):
             if not doc._check_document_access('write'):
                 raise AccessError(_("Accès en écriture refusé."))
             now = fields.Datetime.now()
-            doc.write({
+            doc._write_system({
                 'checkout_user_id': self.env.user.id,
                 'checkout_date': now,
                 'checkout_expiry': now + timedelta(
@@ -547,8 +601,9 @@ class AiteEcmDocument(models.Model):
                 raise UserError(_(
                     "Seul %s (ou un manager) peut libérer ce document.",
                     doc.checkout_user_id.name))
-            doc.write({'checkout_user_id': False, 'checkout_date': False,
-                       'checkout_expiry': False})
+            doc._write_system({
+                'checkout_user_id': False, 'checkout_date': False,
+                'checkout_expiry': False})
             self._audit(doc, _("Libération (check-in)"), 'info',
                         doc.reference)
         return True
@@ -564,15 +619,16 @@ class AiteEcmDocument(models.Model):
                 raise UserError(_(
                     "Un document archivé ne peut être mis à la corbeille "
                     "que par un manager."))
-            doc.write({'active': False, 'trashed_date': fields.Datetime.now(),
-                       'trashed_uid': self.env.user.id})
+            doc._write_system({
+                'active': False, 'trashed_date': fields.Datetime.now(),
+                'trashed_uid': self.env.user.id})
             self._audit(doc, _("Mise à la corbeille"), 'warn', doc.reference)
         return True
 
     def action_restore(self):
         for doc in self:
-            doc.write({'active': True, 'trashed_date': False,
-                       'trashed_uid': False})
+            doc._write_system({
+                'active': True, 'trashed_date': False, 'trashed_uid': False})
             self._audit(doc, _("Restauration"), 'ok', doc.reference)
         return True
 

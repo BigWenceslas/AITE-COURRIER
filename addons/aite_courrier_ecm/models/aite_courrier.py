@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 from odoo import _, api, fields, models
 
+from odoo.addons.aite_courrier_base.models.aite_system_fields_mixin import (
+    SYSTEM_CALL)
+
 
 class AiteCourrier(models.Model):
     """Le courrier expose ses documents ECM et propage sa confidentialité."""
@@ -29,7 +32,13 @@ class AiteCourrier(models.Model):
         return action
 
     def write(self, vals):
+        # Sortie des archives, déjà contrôlée par le courrier : les documents
+        # ECM suivent.
+        leaving = self.filtered(lambda c: c.state == 'ar') \
+            if vals.get('state', 'ar') != 'ar' else self.browse()
         res = super().write(vals)
+        leaving.mapped('document_ids').with_context(
+            ecm_reopen=SYSTEM_CALL)._ecm_try_sync()
         if {'reference', 'confidentiality_id', 'state', 'subject',
                 'responsible_id'} & set(vals):
             self.mapped('document_ids')._ecm_try_sync()

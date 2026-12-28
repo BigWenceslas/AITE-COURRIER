@@ -5,8 +5,9 @@ import io
 import json
 import zipfile
 import xml.etree.ElementTree as ET
+from unittest.mock import patch
 
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 from odoo.tests import TransactionCase, tagged
 
 PDF1 = base64.b64encode(b"%PDF-1.4\n%preuve v1\n%%EOF\n")
@@ -57,6 +58,16 @@ class TestSae(TransactionCase):
         self.assertEqual(self.doc.integrity_state, 'ok')
         self.assertTrue(self.doc.integrity_date)
         self.assertIn('check', self.doc.seal_ids.mapped('event'))
+
+    def test_03b_file_and_fingerprint_changed_together(self):
+        """Le sceau fait foi, pas l'empreinte portée par la version."""
+        version = self.doc.latest_version_id
+        version.attachment_id.sudo().write({'datas': PDF2})
+        self.env.cr.execute(
+            "UPDATE aite_ecm_document_version SET sha256 = %s WHERE id = %s",
+            (hashlib.sha256(base64.b64decode(PDF2)).hexdigest(), version.id))
+        version.invalidate_recordset()
+        self.assertTrue(self.Seal.verify_documents(self.doc))
 
     def test_04_tampering(self):
         # contenu modifié hors ECM
@@ -133,3 +144,23 @@ class TestSae(TransactionCase):
         # Le contenu, lui, reste bien verrouillé.
         with self.assertRaises(UserError):
             self.doc.write({'name': "Renommé pendant le gel"})
+
+    def test_90_pdfa_needs_write_access(self):
+        """La copie PDF/A est une version : pas pour un compte en lecture."""
+        def user(role):
+            login = 'sae_%s' % role
+            return self.env['res.users'].with_context(
+                no_reset_password=True).create({
+                    'name': login, 'login': login,
+                    'email': '%s@aite.test' % login,
+                    'groups_id': [(6, 0, [self.env.ref(
+                        'aite_courrier_base.group_%s' % role).id])]})
+        self.doc.write({'folder_id': False})
+        self.env.flush_all()
+        self.env.invalidate_all()
+        with patch.object(type(self.doc), '_pdfa_convert',
+                          lambda *a, **k: base64.b64decode(PDF2)):
+            with self.assertRaises(AccessError), self.cr.savepoint():
+                self.doc.with_user(user('audit')).action_create_pdfa()
+            self.doc.with_user(user('archive')).action_create_pdfa()
+        self.assertEqual(self.doc.version_count, 2)

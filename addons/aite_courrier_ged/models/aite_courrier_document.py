@@ -17,6 +17,7 @@ class AiteCourrierDocument(models.Model):
     """
 
     _name = 'aite.courrier.document'
+    _inherit = 'aite.system.fields.mixin'
     _description = "Document de courrier"
     _order = 'create_date desc, id desc'
 
@@ -146,6 +147,47 @@ class AiteCourrierDocument(models.Model):
                     vals['folder_id'] = default_folder.id
         return super().create(vals_list)
 
+    @api.model
+    def _system_fields(self):
+        return super()._system_fields() | {
+            'latest_version_id', 'version_count', 'file_extension',
+            'is_locked', 'confidentiality_id'}
+
+    def _can_override_lock(self):
+        """Seul un administrateur (ou le code serveur) lève un verrou."""
+        return self.env.su or self.env.user.has_group(
+            'aite_courrier_base.group_admin')
+
+    def write(self, vals):
+        if not self._can_override_lock():
+            for document in self:
+                if 'state' in vals \
+                        and document.state in ('final', 'archived') \
+                        and vals['state'] not in (document.state, 'archived'):
+                    raise AccessError(_(
+                        "Le document « %s » est finalisé ou archivé : seul un "
+                        "administrateur peut le repasser en brouillon.",
+                        document.name))
+                if 'courrier_id' in vals and document.is_locked \
+                        and vals['courrier_id'] != document.courrier_id.id:
+                    raise AccessError(_(
+                        "Le document « %s » est verrouillé : il ne change pas "
+                        "de courrier.", document.name))
+        return super().write(vals)
+
+    def _check_unlink_locked(self):
+        if self._can_override_lock():
+            return
+        locked = self.filtered('is_locked')
+        if locked:
+            raise AccessError(_(
+                "Le document « %s » est verrouillé : seul un administrateur "
+                "peut le supprimer.", locked[0].name))
+
+    def unlink(self):
+        self._check_unlink_locked()
+        return super().unlink()
+
     # ------------------------------------------------------------------ #
     # Calculs
     # ------------------------------------------------------------------ #
@@ -239,7 +281,9 @@ class AiteCourrierDocument(models.Model):
             'res_id': self.id,
             'mimetype': self.MIME_BY_EXT.get(extension),
         })
-        version = self.env['aite.courrier.document.version'].create({
+        # Droits, verrou et format sont contrôlés ci-dessus : la version est
+        # créée par le système, puis rendue avec les droits de l'appelant.
+        version = self.env['aite.courrier.document.version'].sudo().create({
             'document_id': self.id,
             'version': self._next_version_label(),
             'attachment_id': attachment.id,
@@ -247,7 +291,7 @@ class AiteCourrierDocument(models.Model):
             'mime_type': attachment.mimetype,
             'uploaded_by': self.env.user.id,
             'upload_date': fields.Datetime.now(),
-        })
+        }).with_env(self.env)
         self.env['aite.courrier.audit.log']._log(
             self.env, _("Ajout pièce jointe"), 'info', 'aite.courrier.document',
             self.id, self.name,

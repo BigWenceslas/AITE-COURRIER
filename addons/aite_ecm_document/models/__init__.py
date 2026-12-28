@@ -8,3 +8,4 @@ from . import aite_ecm_document_mixin
 from . import aite_ecm_explorer
 from . import aite_ecm_capture
 from . import res_config_settings
+from . import ir_attachment

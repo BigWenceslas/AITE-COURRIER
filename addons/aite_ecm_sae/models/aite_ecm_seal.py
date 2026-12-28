@@ -209,17 +209,29 @@ class AiteEcmSeal(models.Model):
 
     @api.model
     def verify_documents(self, documents=None):
-        """Compare l'empreinte enregistrée et le contenu réel des fichiers."""
+        """Compare le contenu réel des fichiers à l'empreinte **scellée**.
+
+        L'empreinte portée par la version ne suffit pas : changée en même
+        temps que le fichier, elle masquerait l'altération. Le sceau posé au
+        dépôt fait foi ; à défaut de sceau, on se rabat sur la version.
+        """
         Document = self.env['aite.ecm.document'].sudo()
         documents = documents if documents is not None else Document.search(
             [('version_ids', '!=', False)])
         problems = []
+        sealed = {}
+        for seal in self.sudo().search([
+                ('event', '=', 'version'), ('content_sha256', '!=', False),
+                ('version_id', 'in', documents.version_ids.ids)], order='id'):
+            sealed.setdefault(seal.version_id.id, seal.content_sha256)
         for doc in documents:
             for version in doc.version_ids:
-                if not version.sha256:
+                expected = sealed.get(version.id) or version.sha256
+                if not expected:
                     continue
                 raw = base64.b64decode(version.attachment_id.sudo().datas or b'')
-                if hashlib.sha256(raw).hexdigest() != version.sha256:
+                if hashlib.sha256(raw).hexdigest() != expected \
+                        or version.sha256 != expected:
                     problems.append({'document': doc.id,
                                      'reference': doc.reference,
                                      'version': version.version,

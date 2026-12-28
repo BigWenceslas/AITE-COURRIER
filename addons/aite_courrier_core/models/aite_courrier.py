@@ -2,7 +2,10 @@
 from datetime import timedelta
 
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
+
+from odoo.addons.aite_courrier_base.models.aite_system_fields_mixin import (
+    SYSTEM_CALL)
 
 
 class AiteCourrier(models.Model):
@@ -336,7 +339,7 @@ class AiteCourrier(models.Model):
             deadline = False
         # Nouvelle étape = nouveau cycle SLA : les drapeaux de relance /
         # escalade sont réarmés.
-        self.with_context(skip_courrier_audit=True).write({
+        self.with_context(skip_courrier_audit=SYSTEM_CALL).write({
             'sla_deadline': deadline,
             'sla_reminder_sent': False,
             'sla_escalated': False,
@@ -381,7 +384,7 @@ class AiteCourrier(models.Model):
                     circuit.display_name,
                 ))
             reference = self.env['ir.sequence'].sudo().next_by_code('aite.courrier')
-            courrier.with_context(skip_courrier_audit=True).write({
+            courrier.with_context(skip_courrier_audit=SYSTEM_CALL).write({
                 'reference': reference,
                 'circuit_id': circuit.id,
                 'current_step_id': initial_step.id,
@@ -486,7 +489,7 @@ class AiteCourrier(models.Model):
                             ).strftime("%d/%m/%Y %Hh%M")),
                         partner_ids=users.partner_id.ids,
                         subtype_xmlid='mail.mt_comment')
-                courrier.with_context(skip_courrier_audit=True).write(
+                courrier.with_context(skip_courrier_audit=SYSTEM_CALL).write(
                     {'sla_reminder_sent': True})
                 self.env['aite.courrier.audit.log']._log(
                     self.env, _("Relance SLA"), 'warn', 'aite.courrier',
@@ -516,7 +519,7 @@ class AiteCourrier(models.Model):
                             managers.mapped('name')),
                         partner_ids=managers.partner_id.ids,
                         subtype_xmlid='mail.mt_comment')
-                courrier.with_context(skip_courrier_audit=True).write(
+                courrier.with_context(skip_courrier_audit=SYSTEM_CALL).write(
                     {'sla_escalated': True})
                 self.env['aite.courrier.audit.log']._log(
                     self.env, _("Escalade SLA"), 'warn', 'aite.courrier',
@@ -568,7 +571,7 @@ class AiteCourrier(models.Model):
             # bout et « En traitement » n'apparaissait jamais — ni dans les
             # filtres, ni sur le tableau de bord.
             vals['state'] = 'pr'
-        self.with_context(skip_courrier_audit=True).write(vals)
+        self.with_context(skip_courrier_audit=SYSTEM_CALL).write(vals)
         # L'entrée nouvellement créée ne porte PAS de commentaire : le commentaire
         # et la transition appartiennent à l'étape *quittée* (action effectuée),
         # renseignés ci-dessus sur ``open_history``. Les y dupliquer ici les
@@ -595,7 +598,8 @@ class AiteCourrier(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
-        skip = self.env.context.get('skip_courrier_audit')
+        # Réservé au moteur de circuit : un client ne peut pas le demander.
+        skip = self.env.context.get('skip_courrier_audit') is SYSTEM_CALL
         touched_business = set(vals) & self._BUSINESS_FIELDS
         if not skip and touched_business:
             locked = self.filtered(lambda c: c._is_locked())
@@ -604,6 +608,14 @@ class AiteCourrier(models.Model):
                     "Un courrier archivé est en lecture seule et ne peut plus "
                     "être modifié."
                 ))
+        # Sortir un courrier des archives déverrouillerait ses pièces : aucun
+        # circuit ne le fait, seul un administrateur le peut.
+        if 'state' in vals and vals['state'] != 'ar' and not self.env.su \
+                and not self.env.user.has_group(
+                    'aite_courrier_base.group_admin') \
+                and any(courrier.state == 'ar' for courrier in self):
+            raise AccessError(_(
+                "Seul un administrateur peut sortir un courrier des archives."))
         res = super().write(vals)
         if not skip and touched_business:
             for courrier in self.filtered(lambda c: c.state != 'draft'):

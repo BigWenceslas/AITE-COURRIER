@@ -20,7 +20,7 @@ d'habilitation est **systématiquement vérifié côté serveur** (jamais seulem
 dans la vue) : une tentative non autorisée lève une ``AccessError`` et trace un
 audit ``err``.
 """,
-    'version': '18.0.1.0.0',
+    'version': '18.0.1.0.1',
     'category': 'AITE/Courrier',
     'author': 'AITE Consulting',
     'website': 'https://www.aite-consulting.com',

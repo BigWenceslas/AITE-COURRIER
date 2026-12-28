@@ -87,7 +87,8 @@ class AiteCourrierDocumentVersion(models.Model):
 
     def action_reprocess_ocr(self):
         """Bouton UI : remet la version en file d'indexation."""
-        self.write({'ocr_state': 'pending', 'ocr_text': False})
+        self.mapped('document_id').check_access('write')
+        self.sudo().write({'ocr_state': 'pending', 'ocr_text': False})
         return True
 
     # ------------------------------------------------------------------ #

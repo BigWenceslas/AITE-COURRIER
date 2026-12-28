@@ -1,4 +1,7 @@
 from . import aite_chatter_mixin
+from . import aite_system_fields_mixin
+from . import aite_version_mixin
+from . import ir_attachment
 from . import aite_courrier_type
 from . import aite_courrier_priority
 from . import aite_courrier_confidentiality

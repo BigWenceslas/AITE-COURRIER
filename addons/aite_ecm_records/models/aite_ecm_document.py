@@ -7,7 +7,7 @@ import logging
 from dateutil.relativedelta import relativedelta
 
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 
 _logger = logging.getLogger(__name__)
 
@@ -26,7 +26,7 @@ class AiteEcmDocument(models.Model):
 
     retention_rule_id = fields.Many2one(
         comodel_name='aite.ecm.retention.rule', string="Règle de conservation",
-        readonly=True, index=True,
+        readonly=True, copy=False, index=True,
         help="Déterminée automatiquement d'après le type, le dossier et la "
              "confidentialité ; forcée si « Règle imposée » est renseignée.")
     retention_rule_forced_id = fields.Many2one(
@@ -34,18 +34,19 @@ class AiteEcmDocument(models.Model):
         help="Choisir une règle ici l'emporte sur la détermination "
              "automatique.")
     retention_start = fields.Date(string="Départ de la conservation",
-                                  readonly=True)
+                                  readonly=True, copy=False)
     retention_deadline = fields.Date(string="Échéance de conservation",
-                                     readonly=True, index=True)
+                                     readonly=True, copy=False, index=True)
     retention_state = fields.Selection(
         selection=RETENTION_STATES, string="Cycle de vie archivistique",
-        default='none', readonly=True, index=True)
+        default='none', readonly=True, copy=False, index=True)
     final_fate = fields.Selection(
         selection=[('destroy', "Élimination"),
                    ('keep', "Conservation définitive"),
                    ('review', "Revue avant décision")],
-        string="Sort final", readonly=True)
-    retention_note = fields.Char(string="Précision", readonly=True)
+        string="Sort final", readonly=True, copy=False)
+    retention_note = fields.Char(string="Précision", readonly=True,
+                                 copy=False)
     legal_hold_ids = fields.Many2many(
         comodel_name='aite.ecm.legal.hold',
         relation='aite_ecm_legal_hold_document_rel',
@@ -322,8 +323,34 @@ class AiteEcmDocument(models.Model):
                          ", ".join(stale.mapped('reference')))
         return flagged - stale
 
+    @api.model
+    def _system_fields(self):
+        return super()._system_fields() | {
+            'legal_hold_active', 'retention_rule_id', 'retention_start',
+            'retention_deadline', 'retention_state', 'final_fate',
+            'retention_note'}
+
+    def _records_flag(self, name):
+        """Drapeau technique du contexte, honoré pour le seul code serveur :
+        un utilisateur peut mettre ce qu'il veut dans le contexte."""
+        return bool(self.env.su and self.env.context.get(name))
+
+    @api.model
+    def _may_force_rule(self):
+        return self.env.su or self._records_manager()
+
     def write(self, vals):
-        if not self.env.context.get('records_bypass'):
+        # Cette règle décide du sort final : la réserver dans l'écran ne
+        # suffit pas.
+        if 'retention_rule_forced_id' in vals \
+                and not self._may_force_rule() and any(
+                    doc.retention_rule_forced_id.id !=
+                    (vals['retention_rule_forced_id'] or False)
+                    for doc in self):
+            raise AccessError(_(
+                "Imposer une règle de conservation est réservé aux "
+                "archivistes et managers."))
+        if not self._records_flag('records_bypass'):
             protected = set(vals) - self._records_free_fields()
             if protected:
                 held = self._held_now()
@@ -348,11 +375,11 @@ class AiteEcmDocument(models.Model):
             raise UserError(_(
                 "Gel juridique actif : suppression impossible (%s).",
                 ", ".join(held.mapped('reference'))))
-        if not self.env.context.get('disposition'):
+        if not self._records_flag('disposition'):
             kept = self.filtered(
                 lambda d: d.retention_state in ('current', 'intermediate',
                                                 'permanent'))
-            if kept and not self.env.context.get('force_unlink'):
+            if kept and not self._records_flag('force_unlink'):
                 raise UserError(_(
                     "Ces documents sont sous politique de conservation : "
                     "passez par un bordereau d'élimination (%s).",
@@ -378,6 +405,11 @@ class AiteEcmDocument(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         docs = super().create(vals_list)
+        # Contrôlé après coup : la valeur peut venir du contexte.
+        if not self._may_force_rule() and docs.retention_rule_forced_id:
+            raise AccessError(_(
+                "Imposer une règle de conservation est réservé aux "
+                "archivistes et managers."))
         docs._retention_compute()
         return docs
 

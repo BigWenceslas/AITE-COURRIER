@@ -8,6 +8,7 @@ module doit rester utilisable sans lui, c'est ce que ces tests vérifient.
 import base64
 import io
 
+from odoo.exceptions import AccessError
 from odoo.tests import TransactionCase, tagged
 
 SCAN = base64.b64encode(b"%PDF-1.4\n%page scannee sans couche texte\n%%EOF\n")
@@ -115,3 +116,21 @@ class TestOcr(TransactionCase):
         """Sans Tesseract, l'OCR d'image renvoie une chaîne vide."""
         self.assertIsInstance(
             self.Version._ocr_image(base64.b64decode(IMAGE)), str)
+
+    def test_90_reprocess_with_real_accounts(self):
+        """« Réindexer » reste ouvert à qui peut modifier la pièce, et à lui
+        seul, alors que la version elle-même n'est plus inscriptible."""
+        def user(role):
+            login = 'ocr_%s' % role
+            return self.env['res.users'].with_context(
+                no_reset_password=True).create({
+                    'name': login, 'login': login,
+                    'email': '%s@aite.test' % login,
+                    'groups_id': [(6, 0, [self.env.ref(
+                        'aite_courrier_base.group_%s' % role).id])]})
+        version = self.doc.add_version("facture.pdf", SCAN)
+        version._process_ocr()
+        with self.assertRaises(AccessError), self.cr.savepoint():
+            version.with_user(user('compta')).action_reprocess_ocr()
+        version.with_user(user('agent')).action_reprocess_ocr()
+        self.assertEqual(version.ocr_state, 'pending')

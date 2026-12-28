@@ -4,6 +4,9 @@ from markupsafe import Markup
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 
+from odoo.addons.aite_courrier_base.models.aite_system_fields_mixin import (
+    SYSTEM_CALL)
+
 
 class AiteCourrier(models.Model):
     """Exécution des transitions du workflow sur le courrier.
@@ -136,7 +139,7 @@ class AiteCourrier(models.Model):
         if not (comment and comment.strip()):
             self._audit_action(_("Action bloquée"), 'err', _("Rejet sans motif."))
             raise UserError(_("Commentaire obligatoire pour cette action"))
-        self.sudo().with_context(skip_courrier_audit=True).write({'state': 'rj'})
+        self.sudo().with_context(skip_courrier_audit=SYSTEM_CALL).write({'state': 'rj'})
         self._notify_action(_("Rejeté"), comment, user)
         self._audit_action(_("Rejet"), 'warn', comment)
         return True

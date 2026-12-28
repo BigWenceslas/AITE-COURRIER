@@ -42,6 +42,11 @@ class AiteEcmDocument(models.Model):
             doc.seal_count = len(seals)
             doc.last_seal_hash = seals[-1].seal_hash if seals else False
 
+    @api.model
+    def _system_fields(self):
+        return super()._system_fields() | {
+            'integrity_state', 'integrity_date', 'pdfa_version_id'}
+
     # ------------------------------------------------------------------ #
     # Scellement automatique
     # ------------------------------------------------------------------ #
@@ -160,7 +165,11 @@ class AiteEcmDocument(models.Model):
                 return fh.read()
 
     def action_create_pdfa(self):
-        """Ajoute la copie de préservation au document (nouvelle version)."""
+        """Ajoute la copie de préservation au document (nouvelle version).
+
+        Il faut le droit d'écrire sur le document ; s'il est finalisé ou
+        archivé, seuls un manager et la tâche planifiée peuvent l'ajouter."""
+        self.check_access('write')
         for doc in self:
             version = doc.latest_version_id
             if not version:

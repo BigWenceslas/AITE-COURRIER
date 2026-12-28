@@ -191,3 +191,53 @@ class TestRecords(TransactionCase):
         doc.write({'name': "Renommé malgré le marqueur périmé"})
         doc.invalidate_recordset()
         self.assertFalse(doc.legal_hold_active)
+
+    def test_90_technical_flags_are_for_the_server(self):
+        """Les drapeaux de contexte ne lèvent rien pour un utilisateur."""
+        doc = self._doc('aite_ecm_document.type_facture_fournisseur',
+                        'aite_ecm_document.folder_finance')
+        doc.sudo()._retention_compute()
+        self.assertEqual(doc.retention_state, 'current')
+        as_manager = doc.with_user(self.manager)
+        for flags in ({'force_unlink': True}, {'disposition': True}):
+            with self.assertRaises(UserError), self.cr.savepoint():
+                as_manager.with_context(**flags).unlink()
+        # Ni en réécrivant l'état de conservation.
+        for vals in ({'retention_state': 'none'}, {'final_fate': 'destroy'},
+                     {'retention_deadline': '2000-01-01'}):
+            with self.assertRaises(UserError), self.cr.savepoint():
+                as_manager.write(vals)
+                self.env.flush_all()
+        self.assertFalse(as_manager.copy().version_ids)
+        # Ni en imposant une autre règle sans en avoir le rôle.
+        agent = self.env['res.users'].with_context(
+            no_reset_password=True).create({
+                'name': "Agent records", 'login': "rec_agent",
+                'email': "rec_agent@aite.test",
+                'groups_id': [(6, 0, [self.env.ref(
+                    'aite_courrier_base.group_agent').id])]})
+        rule = self.env.ref('aite_ecm_records.rule_pv')
+        mine = self.Document.with_user(agent).create({
+            'name': "Note", 'confidentiality_id': self.internal.id})
+        for refused in (
+                lambda: mine.write({'retention_rule_forced_id': rule.id}),
+                lambda: mine.with_context(
+                    default_retention_rule_forced_id=rule.id).create({
+                        'name': "Note",
+                        'confidentiality_id': self.internal.id})):
+            with self.assertRaises(UserError), self.cr.savepoint():
+                refused()
+        mine.with_user(self.manager).write(
+            {'retention_rule_forced_id': rule.id})
+        hold = self.env['aite.ecm.legal.hold'].create({
+            'name': "Contentieux drapeaux",
+            'document_ids': [(6, 0, doc.ids)]})
+        hold.action_activate()
+        self.assertTrue(doc.legal_hold_active)
+        with self.assertRaises(UserError), self.cr.savepoint():
+            as_manager.with_context(records_bypass=True).write({'name': "X"})
+        with self.assertRaises(UserError), self.cr.savepoint():
+            as_manager.write({'legal_hold_active': False})
+            self.env.flush_all()
+        doc.invalidate_recordset()
+        self.assertTrue(doc.legal_hold_active)

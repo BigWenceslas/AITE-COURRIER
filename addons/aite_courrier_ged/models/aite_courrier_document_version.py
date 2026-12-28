@@ -7,12 +7,13 @@ class AiteCourrierDocumentVersion(models.Model):
     """Version immuable d'une pièce jointe d'un document.
 
     Chaque téléversement crée une nouvelle version ; les anciennes sont
-    conservées. La suppression n'est possible que si le document n'est pas
-    verrouillé, et reste tracée (audit conservé même après suppression du
-    fichier).
+    conservées. Aucun utilisateur ne modifie ni ne supprime une version ; une
+    purge système n'est possible que si le document n'est pas verrouillé, et
+    reste tracée (audit conservé même après suppression du fichier).
     """
 
     _name = 'aite.courrier.document.version'
+    _inherit = 'aite.version.mixin'
     _description = "Version de pièce jointe"
     _order = 'document_id, upload_date desc, id desc'
 
@@ -23,7 +24,7 @@ class AiteCourrierDocumentVersion(models.Model):
     version = fields.Char(string="Version", required=True)
     attachment_id = fields.Many2one(
         comodel_name='ir.attachment', string="Fichier", required=True,
-        ondelete='restrict',
+        ondelete='restrict', index=True,
     )
     file_name = fields.Char(related='attachment_id.name', string="Nom du fichier")
     # Contenu de la pièce, exposé pour le téléchargement / l'aperçu depuis l'UI
@@ -62,6 +63,7 @@ class AiteCourrierDocumentVersion(models.Model):
         }
 
     def unlink(self):
+        self._check_version_unlink()
         attachments = self.env['ir.attachment']
         for version in self:
             if version.document_id.is_locked:

@@ -32,7 +32,7 @@ native fonctionne sans elles) :
 Paramètres système : ``aite_courrier.ocr_max_pages`` (défaut : 10 pages
 OCRisées par PDF).
 """,
-    'version': '18.0.1.0.0',
+    'version': '18.0.1.0.1',
     'category': 'AITE/Courrier',
     'author': 'AITE Consulting',
     'website': 'https://www.aite-consulting.com',
