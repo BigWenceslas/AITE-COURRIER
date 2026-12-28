@@ -11,20 +11,20 @@
 > 1. **Ce document décrit la branche `claude/ecm-webdav-analysis-vy4196` au 10 septembre.** Le
 >    travail WebDAV s'est poursuivi sur une autre branche, `claude/amazing-brown-9qymkv`
 >    (54 commits d'avance sur `main`). Les phrases sur l'authentification (« mot de passe seul »,
->    « clé d'API refusée ») restent vraies ici et sur `main` ; elles sont fausses sur cette branche.
+>    « clé d'API refusée ») restent vraies sur `claude/ecm-webdav-analysis-vy4196` et sur `main` ; elles sont fausses sur `claude/amazing-brown-9qymkv`.
 > 2. **Le « parcours bureautique validé de bout en bout » n'avait été essayé qu'avec `curl`**, ni
 >    avec un poste Windows, ni avec Word. Les mentions « ✅ Fermé », « ✅ Opérationnel, testé » et
 >    « ✅ Parcours validé » portées le 10 septembre sur le WebDAV de l'ECM sont **retirées**.
->    D'après les essais faits ensuite par le projet sur un poste Windows, le code de la présente
->    branche ne permet ni d'ouvrir les dossiers ni de créer un fichier depuis l'Explorateur : les
+>    D'après les essais faits ensuite par le projet sur un poste Windows, le code de
+>    `claude/ecm-webdav-analysis-vy4196` ne permet ni d'ouvrir les dossiers ni de créer un fichier depuis l'Explorateur : les
 >    deux causes (dossiers sans date de modification, verrou refusé sur un nom encore libre) y sont
 >    toujours présentes, et ne sont corrigées que sur l'autre branche.
 > 3. **Refuser les fichiers temporaires (403) n'est pas les prendre en charge** : c'est ce refus qui
 >    empêche l'enregistrement par fichier temporaire puis renommage.
 >
 > Les passages concernés sont annotés sur place, à la date du 27/12/2026. Cinq constats du § 9 (n° 3, 4, 5, 10
-> et 14) ont en outre été revérifiés le 28/12/2026 sur la branche récente ; les autres ne l'ont pas été.
-> **Le n° 4 est le plus urgent** : un simple agent peut télécharger des documents confidentiels par les liens de partage.
+> et 14) ont en outre été revérifiés le 28/12/2026 sur la branche récente (le n° 2 l'avait été le 27) ; les autres ne l'ont pas été.
+> **Le n° 4 du § 9 (partages externes) est le plus urgent** : un simple agent peut télécharger des documents confidentiels par les liens de partage. Le n° 5 (dossiers du personnel ouverts) est aussi bloquant.
 
 > ## ⚠️ Addendum du 10 septembre 2026 — ce document est un instantané daté
 >
@@ -637,13 +637,13 @@ Classement : **Bloquant** = empêche l'objectif ou expose des données ; **Majeu
 | 1 | Bloquant | WebDAV | Référentiel ECM non exposé | `aite_courrier_webdav/models/aite_courrier_webdav.py:92-120` | ✅ **Fermé** — `aite_ecm_webdav` expose le plan de classement (SC-11) |
 | 2 | Bloquant | WebDAV | Verrous factices annoncés classe 2 ; pas d'ETag ; fichiers temporaires Office/Finder créent des documents ou échouent en 409 | `controllers/webdav.py:180,251-267`, `models/…:216-245` | ✅ **Fermé pour l'ECM** (verrous réels, ETag SHA-256, `~$…`/`.tmp` en 403) · ❌ **ouvert pour le courrier**, vérifié 10/09 · **⚠️ 27/12/2026 — rouvert pour l'ECM** (rectificatif en tête) |
 | 3 | Bloquant | WebDAV | Comptes 2FA/SSO exclus ; pas de clés d'API ; ré-authentification et `commit` par requête | `controllers/webdav.py:85-106` | ❌ **Ouvert** — clé d'API refusée en 401 par le WebDAV, acceptée en 200 par l'API REST (vérifié 10/09) ; 2FA/SSO donc exclus · **28/12/2026 : fermé sur la branche récente**, toujours ouvert ici et sur `main` |
-| 4 | Bloquant | Sécurité | Partages externes lisibles (URL comprise) par tous les rôles ECM ; consultation seule non contraignante ; filigrane en repli silencieux | `aite_ecm_share/security/`, `controllers/share.py:34-47` | ❌ **Ouvert** — `aite_ecm_share/security/` ne contient toujours aucun `ir.rule` (vérifié 10/09) · **28/12/2026 : toujours ouvert sur la branche récente, et mesuré** : un simple agent lit tous les liens et télécharge des documents confidentiels qui lui sont refusés (S-07 et S-08 du [rapport](ETAT_WEBDAV_2026-12-27.md)) |
-| 5 | Bloquant | Sécurité | Dossiers métier (RH inclus) et historique de circuit sans règle de visibilité | `aite_ecm_dossier/security/`, `aite_ecm_workflow/security/` | 🟡 **Partiel** — les dossiers métier ont désormais leurs règles ; `aite_ecm_workflow/security/` n'en a toujours aucune (vérifié 10/09) · **28/12/2026 : inchangé sur la branche récente** (S-09) |
+| 4 | Bloquant | Sécurité | Partages externes lisibles (URL comprise) par tous les rôles ECM ; consultation seule non contraignante ; filigrane en repli silencieux | `aite_ecm_share/security/`, `controllers/share.py:34-47` | ❌ **Ouvert** — `aite_ecm_share/security/` ne contient toujours aucun `ir.rule` (vérifié 10/09) · **28/12/2026 : toujours ouvert sur la branche récente, et mesuré** : un simple agent lit tous les liens et télécharge des documents confidentiels qui lui sont refusés (S-07 et S-08 du [rapport](ETAT_WEBDAV_2026-12-27.md)) ; la « consultation seule » reste par ailleurs sans effet (le fichier entier est servi), donc corriger S-07/S-08 ne fermera pas à soi seul ce constat |
+| 5 | Bloquant | Sécurité | Dossiers métier (RH inclus) et historique de circuit sans règle de visibilité | `aite_ecm_dossier/security/`, `aite_ecm_workflow/security/` | ❌ **Ouvert** — seule existe la règle multi-société, présente depuis le départ et insuffisante ; `aite_ecm_workflow/security/` n'a toujours aucune règle (vérifié 10/09) · **28/12/2026, essayé sur la branche récente** : tout compte AITE lit les 40 dossiers, dont 20 du personnel, et un agent peut en modifier (S-11) ; deux historiques et le journal de preuve ouverts (S-09) |
 | 6 | Bloquant | Sécurité | Pont Documents : adoption en `sudo` contourne droits de dossier, formats, taille, circuit ; confidentialité non projetée (courrier et ECM) | `aite_ecm_documents/models/documents_document.py:32-40`, `aite_courrier_ged_documents` | — non réinstruit (Enterprise, non installable dans l'environnement de recette) |
 | 7 | Bloquant | Qualité | 11 modules sans test, dont toutes les surfaces exposées (portail, API, partage, capture) ; pas de CI | §7 | 🟡 **Partiel** — banc de test réparé, suite verte (152 tests, 0 échec) ; mais **11 modules sur 28** toujours sans test, et toujours pas de CI |
 | 8 | Majeur | Courrier | Statuts « En traitement » / « Validé » jamais atteints ; KPI et portail faussés | `aite_courrier_core/models/aite_courrier.py:72-82,323` | ✅ **Fermé** — « En traitement » posé au franchissement d'étape, « Validé » retiré |
 | 9 | Majeur | Courrier | Matrice de droits incohérente avec les rôles (signataire, archiviste, assistant, manager) ; agent peut supprimer documents et versions sans contrôle de verrou | `aite_courrier_core/security/ir.model.access.csv`, `aite_courrier_ged/security/ir.model.access.csv` | — non réinstruit ; le cloisonnement **effectif** a été mesuré et est cohérent (SC-12) |
-| 10 | Majeur | ECM | Bug : filtre « À traiter par moi » sur champ non stocké sans `search` | `aite_ecm_workflow/views/aite_ecm_document_views.xml:76` | — non réinstruit · ✅ **28/12/2026 : fermé sur la branche récente**, la recherche répond |
+| 10 | Majeur | ECM | Bug : filtre « À traiter par moi » sur champ non stocké sans `search` | `aite_ecm_workflow/views/aite_ecm_document_views.xml:76` | — non réinstruit · **28/12/2026 : l'erreur est supprimée (la recherche répond), mais le filtre a été retiré des écrans** (remplacé par « En circuit — mes documents », qui montre autre chose) : à remettre dans les vues de recherche des documents et des dossiers |
 | 11 | Majeur | ECM | Adoption Documents → ECM probablement inopérante (garde `res_model`) — à confirmer sur instance | `aite_ecm_documents/models/documents_document.py:22-24` | — non réinstruit (Enterprise) |
 | 12 | Majeur | ECM | Deux moteurs de workflow, deux historiques, pas de relance/escalade SLA côté mixin | §4.2 | ❌ **Ouvert** — les deux moteurs coexistent toujours |
 | 13 | Majeur | ECM | Aucune rétention, durée de conservation, sort final, scellement | §4.1 | ✅ **Fermé** — `aite_ecm_records` (DUA, sort final, gel, bordereaux) et `aite_ecm_sae` (sceaux chaînés, SEDA 2.1), testés |

@@ -2,7 +2,7 @@
 
 *Établi par exécution : trois serveurs Odoo 18 Community montés pour l'occasion, clients WebDAV réels, puis reproduction un par un des défauts suspectés. Ce document remplace, pour tout ce qui touche à WebDAV, l'état des lieux du 8 septembre et le dossier de recette du 9 septembre (voir le rectificatif au § 10).*
 
-*Complété le 28 décembre 2026 : § 1, § 5.4 (S-07 à S-09), § 5.8 et § 5.9. Pour poursuivre les travaux, partir de la [fiche de passation](REPRISE_WEBDAV.md), qui donne l'emplacement de chaque défaut et une piste de correction.*
+*Complété le 28 décembre 2026 : § 1, 3, 4.3, 4.4, 5.4 (S-07 à S-11), 5.8, 5.9 et 7 (S-07 et S-08 passent en tête). Pour poursuivre les travaux, partir de la [fiche de passation](REPRISE_WEBDAV.md), qui donne l'emplacement et une piste pour les ~20 défauts à traiter en premier (le présent rapport en recense environ 55).*
 
 ---
 
@@ -30,7 +30,7 @@ Quatre lignes de code coexistent, aucune ne contient tout. Les quatre autres bra
 | Référence | `main` | `fa3e511`, 16/09/2026 | — | rien |
 | **Branche récente** | `claude/amazing-brown-9qymkv` | `35148c2`, 19/10/2026 | 54 commits devant `main`, 0 derrière ; **non fusionnée, pas de demande de fusion** | tout le travail WebDAV du 16 au 24 septembre (dossiers ouvrables et gérables depuis l'Explorateur, création de fichier, clés d'API, cache d'authentification, taille exacte sur `HEAD`), la journalisation des refus de circuit, la signature sur Community (`aite_courrier_sign_oca`), le guide d'installation, 24 vidéos |
 | Tests du courrier | `claude/happy-clarke-vpcctq` | `a8d8f28`, 16/09/2026 | 2 commits devant `main`, jamais fusionnés | 17 tests réseau du lecteur des courriers |
-| Branche de recette (la mienne) | `claude/ecm-webdav-analysis-vy4196` | `0b812b3`, 10/09/2026 | 5 commits devant `main`, 20 derrière | le refus (415) d'un dépôt dont le contenu a été perdu en route ; le dossier de recette et l'état des lieux de septembre |
+| Branche de recette (la mienne) | `claude/ecm-webdav-analysis-vy4196` | `0b812b3`, 10/09/2026 (avant l'ajout du présent rapport et de la fiche) | 5 commits devant `main`, 20 derrière | le refus (415) d'un dépôt dont le contenu a été perdu en route ; le dossier de recette et l'état des lieux de septembre |
 
 Les deux seules demandes de fusion du dépôt (n° 1 et n° 2) ont été fusionnées le 16 septembre. Le dernier commit qui change le comportement de WebDAV est `648a3f3` (24 septembre). Le dernier commit qui touche autre chose que des vidéos est `870aa0a` (7 octobre).
 
@@ -44,12 +44,12 @@ Les deux seules demandes de fusion du dépôt (n° 1 et n° 2) ont été fusionn
 
 ## 3. Comment cet état a été établi
 
-- **Banc.** Odoo 18.0 Community (commit `8f3ff816` du 26/12/2026), PostgreSQL 16, Python 3.12. Trois serveurs, un par ligne (`main`, branche récente, ma branche), 25 modules `aite_*` chacun, jeu de démonstration du projet (12 comptes, 9 dossiers racine, environ 140 documents, 109 courriers ; jeu incomplet, sans partages, dossiers métier ni gels, sa génération s'étant bloquée : I-05). Les essais destructifs ont été faits sur des copies privées.
+- **Banc.** Odoo 18.0 Community (commit `8f3ff816` du 26/12/2026), PostgreSQL 16, Python 3.12. Trois serveurs, un par ligne (`main`, branche récente, ma branche), 25 modules `aite_*` chacun, jeu de démonstration du projet (12 comptes, 9 dossiers racine, environ 140 documents, 109 courriers ; jeu incomplet, sans partages, dossiers métier ni gels, sa génération s'étant bloquée : I-05). Les essais destructifs ont été faits sur des copies privées. Les essais du 28 décembre (S-07 à S-11, U-02, § 5.8, § 5.9) ont été faits sur un jeu complet reconstruit (`construire.sh … demo`) : 150 courriers, 153 documents ECM, 40 dossiers métier, 30 partages, 196 pièces.
 - **Trois passes.** Six lectures du code sans exécution (liste de défauts *suspectés*) ; six campagnes d'essais réels ; puis reproduction contradictoire des défauts suspectés, avec « non confirmé » comme verdict par défaut. J'ai rejoué moi-même les constats principaux sur une copie privée de la branche récente (parcours de base, E-01, E-02, E-04, B-02, C-01, C-02).
 - **Clients.** curl 8.5, rclone 1.60.1, cadaver 0.24, davfs2 1.7.0 (lecteur monté), LibreOffice 24.2 à travers davfs2, litmus 0.13 (suite de conformité), Python (`urllib`, `requests`, `webdav4`).
 - **Émulations.** Les séquences de requêtes de l'Explorateur Windows, de Word et du Finder ont été rejouées avec leurs en-têtes (2 631 requêtes). Ce sont des émulations : elles disent ce que répond le serveur, pas comment réagit le vrai client.
 - **Résultat de la passe contradictoire.** 53 vérifications de défauts suspectés à la lecture : 49 reproduits tels quels, 4 en partie, aucun réfuté.
-- **Relecture.** Le contrôle indépendant prévu pour ce rapport n'a pas abouti : les quatre agents qui en étaient chargés ont été arrêtés par une limite d'utilisation, sans résultat. J'ai recoupé moi-même les tableaux du § 5 avec les relevés d'essais (gravité, lignes touchées, cause), rejoué les points douteux et corrigé plusieurs passages. Ce n'est pas une relecture par un tiers.
+- **Relecture.** Le contrôle indépendant prévu pour les campagnes du 27 n'a pas abouti ce jour-là (les agents ont été arrêtés par une limite d'utilisation). J'ai recoupé moi-même les tableaux du § 5 avec les relevés d'essais (gravité, lignes touchées, cause), rejoué les points douteux et corrigé plusieurs passages. Une relecture de la fiche de passation et des ajouts du 28 décembre a en revanche été faite ce jour-là par des agents séparés, avec essais sur un banc privé ; elle a corrigé plusieurs pistes (S-07, E-05, S-10, U-01, le constat n° 5) et n'a pas porté sur toutes les campagnes du 27.
 
 **Ce qui n'a pas pu être vérifié ici** : tout poste Windows réel (Explorateur, `net use`), Microsoft Office, macOS, HTTPS et mandataire inverse, `wkhtmltopdf` (états PDF, assistant de réponse), OCR, SMTP/IMAP, Nextcloud, les trois modules qui exigent Odoo Enterprise, et la signature (`sign_oca` est absent du dépôt). La branche des tests du courrier n'a pas eu de serveur : son code WebDAV est identique à celui de `main`.
 
@@ -111,7 +111,7 @@ Le scénario autonome du projet, `docs/recette/test_webdav.py`, donne sur la bra
 
 ## 5. Défauts confirmés
 
-Chaque défaut a été reproduit par exécution, en général deux fois sur la branche récente et une ou deux fois sur les autres lignes citées. « Trois lignes » signifie `main`, branche récente et ma branche. Gravité : **B** bloquant, **M** majeur, **m** mineur ; quand les campagnes divergeaient d'un cran, elle relève de mon arbitrage (E-03, E-10, B-03, C-01, C-08). Dans les commandes, `$ECM` vaut `http://HÔTE/webdav/aite_ecm`, `$COUR` vaut `http://HÔTE/webdav/aite_courrier`, `-u` porte un compte et son mot de passe.
+Chaque défaut a été reproduit par exécution, en général deux fois sur la branche récente et une ou deux fois sur les autres lignes citées. « Trois lignes » signifie `main`, branche récente et ma branche. *Exceptions (ajouts du 28 décembre) :* S-07, S-08, S-09, S-10, S-11 et U-02 ont été essayés sur la branche récente seulement ; pour les autres lignes, la conclusion vient de la comparaison des fichiers de droits et du code (identiques). Le constat n° 14 est en partie lu dans le code. Gravité : **B** bloquant, **M** majeur, **m** mineur ; quand les campagnes divergeaient d'un cran, elle relève de mon arbitrage (E-03, E-10, B-03, C-01, C-08). Dans les commandes, `$ECM` vaut `http://HÔTE/webdav/aite_ecm`, `$COUR` vaut `http://HÔTE/webdav/aite_courrier`, `-u` porte un compte et son mot de passe.
 
 ### 5.1 Lecteur ECM — fichiers perdus, mélangés ou altérés
 
@@ -121,7 +121,7 @@ Chaque défaut a été reproduit par exécution, en général deux fois sur la b
 | **E-02** | M | trois lignes | Il copie un fichier dans son propre dossier (Windows en français nomme la copie `… - Copie.docx` ; geste rejoué par requêtes, pas sur un poste) : aucune copie n'est créée, le contenu devient une version de l'original. S'il supprime « la copie », **l'original part à la corbeille**. Cause : tout nom qui commence par `DOC-n - ` désigne le document n. | `curl -u … -T x.docx "$ECM/D/DOC-2026-01654 - Rapport - Copie.docx"` (204), puis `DELETE` de ce nom (204) |
 | **E-03** | M | trois lignes | « Déplacer et remplacer » répond par un succès sans rien remplacer : la cible garde son ancien contenu et un document fantôme `DOC-n - DOC-m - titre` apparaît. L'en-tête `Overwrite` est ignoré. | `MOVE` avec `Destination:` sur un nom existant et `Overwrite: T` → 201 |
 | **E-04** | M | branche récente, `main` (ma branche répond 415 pour un texte, mais garde le 413 pour un binaire) | Un script d'intégration écrit avec `curl --data-binary` ou `urllib` dépose un fichier texte : succès annoncé, **fichier vide enregistré**. Pour un fichier binaire, erreur 413 « trop volumineux » sans rapport avec la cause. Les lecteurs réseau et rclone ne sont pas touchés. | `curl -u … -X PUT --data-binary @note.txt $ECM/D/note.txt` → 201, 0 octet relu |
-| **E-05** | M | trois lignes | Un document sous **gel juridique** reçoit quand même une nouvelle version par WebDAV (204), alors que l'application refuse et que le README annonce 423. Renommage, déplacement et suppression sont bien refusés. Le trou est dans le modèle : un appel direct à `add_version` passe aussi. | Poser un gel (`aite.ecm.legal.hold`, `action_activate`), puis `PUT` sur le document |
+| **E-05** | M | trois lignes | Un document sous **gel juridique** reçoit quand même une nouvelle version par WebDAV (204), alors que l'application refuse et que le README annonce 423. Renommage, déplacement et suppression sont bien refusés. Le trou est dans le modèle, et plus large que l'écriture d'une version : la garde de `write()` se lève côté client (clé de contexte `records_bypass`, ou écriture de `legal_hold_active`/`legal_hold_ids`, ou `force_unlink`), et rien ne contrôle le gel à la création, à l'écriture ni à la suppression d'une version. | Poser un gel (`aite.ecm.legal.hold`, `action_activate`), puis `PUT` sur le document ; ou écrire `legal_hold_active=False` par l'API |
 | **E-06** | M | trois lignes | Une image JPEG ou PNG de plus de 1920 px est **réduite et recompressée** au dépôt : l'original est perdu, la taille annoncée est fausse, et le contrôle d'intégrité de l'archivage la classe « contenu modifié hors ECM ». Les TIFF ne sont pas touchés. Même effet côté courrier. | Déposer un PNG de 3000 × 2000, comparer l'empreinte du fichier relu |
 | **E-07** | M | branche récente (variantes sur les deux autres) | Un outil de synchronisation ne reconnaît pas ses fichiers, puisque le serveur les republie sous un autre nom. `rclone sync` rejoué sans rien changer : la deuxième passe renvoie tout, puis **met tous les documents à la corbeille**, en annonçant un succès. `rclone copy` rejoué empile des versions identiques. | `rclone sync dossier :webdav:D`, deux fois de suite sans rien changer |
 | **E-08** | m | branche récente seulement (régression) | Deux enregistrements au même instant sur le même document : l'un réussit, l'autre reçoit une erreur 500. Rien n'est perdu. `main` et ma branche absorbent le conflit. | 2 `PUT` simultanés sur le même document |
@@ -176,8 +176,9 @@ Autres constats mineurs, reproduits sur la branche récente : un document finali
 | **S-05** | m | trois lignes | Quand un administrateur système connecte le lecteur avec son mot de passe, l'adresse publique du site (`web.base.url`) est réécrite avec l'adresse qu'il a utilisée. |
 | **S-06** | m | trois lignes | Un compte portail est accepté par WebDAV (la documentation annonce un refus) et voit la liste des références de ses propres courriers, sans pouvoir lire de pièce. |
 | **S-08** | m ; M avec `pypdf` 7 | trois lignes (même code) ; hors WebDAV | Quand le filigrane d'un partage ne peut pas être posé, **le document part sans filigrane**, avec une simple ligne au journal, même s'il est confidentiel. C'est le cas d'un PDF protégé par un mot de passe à l'ouverture ou abîmé, et de tous les PDF si `pypdf` 7 est installé sur le serveur (mesuré avec 7.4.2). Avec les bibliothèques qu'installe Odoo 18, un PDF ordinaire est bien filigrané. |
-| **S-09** | m | trois lignes ; hors WebDAV | L'historique des circuits n'a aucune règle d'accès : un agent en lit toutes les lignes par l'API (47 sur 47), commentaires compris. Le jeu de démonstration n'y contient rien sur un document refusé. |
-| **S-10** | **B** | trois lignes (code identique) ; hors WebDAV ; trouvé le 28/12, non recoupé par un tiers | **Les versions de document ne sont pas immuables.** Un compte doté d'un rôle AITE réécrit, par l'API standard, le champ `attachment_id` d'une version (ECM ou courrier) ou le contenu de sa pièce jointe Odoo : il lit alors n'importe quel fichier de la base, y compris celui d'un document qui lui est refusé, et remplace le fichier d'une version existante — même sur un document finalisé ou sous gel juridique — sans nouveau numéro de version ni ligne d'audit (seul reste le nom du dernier modificateur). Le contrôle d'intégrité signale après coup une version scellée altérée (bouton de la fiche ; tâche hebdomadaire). Correctifs : `write()` limité à `comment`, droit d'écriture retiré des deux `ir.model.access.csv`, `create()` exigeant une pièce jointe déjà rattachée, champs de liaison (`latest_version_id`, `courrier_piece_id`, `ecm_document_id`) refusés côté client. Mode opératoire détaillé : note privée remise au responsable, hors dépôt. |
+| **S-09** | M | trois lignes ; hors WebDAV | **Les deux historiques de circuit sont sans règle d'accès**, ainsi que le journal de preuve (`aite.ecm.seal`). Documents et dossiers (`aite.workflow.history`) : un agent en lit 47 lignes sur 47, aucune sur un document refusé. Courriers (`aite.courrier.step.history`) : 501 sur 501, dont 28 sur 8 courriers refusés à l'agent — référence, étape, personnes et, pour 18 d'entre elles, commentaires. |
+| **S-10** | **B** | trois lignes (code identique) ; hors WebDAV ; trouvé le 28/12, non recoupé par un tiers | **Les versions de document ne sont pas immuables.** Un compte doté d'un rôle AITE réécrit, par l'API standard, le champ `attachment_id` d'une version (ECM ou courrier) ou le contenu de sa pièce jointe Odoo : il lit alors n'importe quel fichier de la base, y compris celui d'un document qui lui est refusé, et remplace le fichier d'une version existante — même sur un document finalisé ou sous gel juridique — sans nouveau numéro de version ni ligne d'audit (seul reste le nom du dernier modificateur). Le contrôle d'intégrité signale après coup une version **scellée** altérée (bouton de la fiche ; tâche hebdomadaire), mais **pas** les versions issues d'un courrier : leur double ECM n'a pas d'empreinte `sha256` (219 sur 636 dans la démonstration), car `_ecm_sync` ne la recopie pas (`aite_courrier_ecm/models/aite_courrier_document.py:103`). Correctifs : droit d'écriture **et de création** retiré des deux `ir.model.access.csv`, création de la version en `sudo()` dans les deux `add_version`, `write()` limité à `comment` hors `sudo()`, interdiction de modifier la pièce jointe déjà rattachée (`ir.attachment`), champs de liaison (`latest_version_id`, `courrier_piece_id`, `ecm_document_id`) refusés à l'écriture et à la création, `action_reprocess_ocr` en `sudo()` (sinon plus aucun PDF/image ne se dépose dans un courrier), et `_ecm_sync` qui calcule l'empreinte. Mode opératoire détaillé : note privée remise au responsable, hors dépôt. |
+| **S-11** | **B** | trois lignes (droits identiques) ; hors WebDAV ; trouvé le 28/12 | **Les dossiers métier n'ont aucune règle de visibilité.** Seule existe la règle multi-société, présente depuis le premier commit et déjà décrite comme insuffisante (état des lieux de septembre, § 4.3). Tout compte doté d'un rôle AITE lit les 40 dossiers de démonstration sur 40, dont 20 « Dossier du personnel » (matricule, date d'embauche, poste) ; `demo.agent1`, non responsable de 17 d'entre eux, a pu en modifier un (écriture acceptée). Correctif : une règle de lecture (et d'écriture) sur `aite.ecm.dossier`, selon la décision du responsable. Classé « partiel » à tort par la revérification initiale du § 5.9. |
 
 ### 5.5 Authentification (branche récente)
 
@@ -225,19 +226,19 @@ J'ai ouvert dans un navigateur, sur la branche récente, toutes les entrées des
 
 | N° | Gr. | Lignes | Constat |
 |---|---|---|---|
-| **U-01** | M | trois lignes | Le menu **ECM › Preuve et archivage › Vérifier l'intégrité** est refusé à tout le monde, archiviste, auditeur et administrateur AITE compris (« No group currently allows this operation »). L'action est rattachée au journal de preuve, que personne n'a le droit de modifier. Le contrôle global de la chaîne de preuve n'est donc pas accessible depuis l'interface. Le bouton du même nom sur la fiche d'un document fonctionne. Déclarer les groupes autorisés sur l'action suffit à le rétablir (essayé sur une copie). |
+| **U-01** | M | trois lignes | Le menu **ECM › Preuve et archivage › Vérifier l'intégrité** est refusé à tout le monde, archiviste, auditeur et administrateur AITE compris (« No group currently allows this operation »). L'action est rattachée au journal de preuve, que personne n'a le droit de modifier. Le contrôle global de la chaîne de preuve n'est donc pas accessible depuis l'interface. Le bouton du même nom sur la fiche d'un document fonctionne. Déclarer sur l'action les groupes du menu — **archiviste, manager et administrateur** (pas « audit » : l'auditeur ne voit pas le menu) — suffit à le rétablir (essayé sur une copie). Défaut voisin : deux enregistrements simultanés rompent la chaîne de preuve, et l'écran rétabli affiche alors de fausses anomalies « chaînage rompu » (14 dans la démonstration) ; sérialiser `seal()`. |
 | **U-02** | M | branche récente (mêmes droits sur les deux autres) | Pour un agent, **ECM › Documents › Partages externes** s'ouvre sur une erreur d'accès dès qu'un seul lien porte sur un document qu'il ne peut pas voir. La règle d'accès qui corrige S-07 répare aussi cet écran (essayé sur une copie). |
 
 ### 5.9 Constats de septembre hors WebDAV
 
-L'état des lieux de septembre listait 22 constats (§ 9). Ceux qui pouvaient l'être simplement ont été revérifiés le 28 décembre sur la branche récente :
+L'état des lieux de septembre listait 22 constats (§ 9). Ceux qui pouvaient l'être simplement ont été revérifiés le 28 décembre sur la branche récente (le n° 3 est un constat WebDAV, repris ici) :
 
 | N° | Sujet | État sur la branche récente |
 |---|---|---|
 | 3 | Clés d'API et double authentification en WebDAV | fermé (§ 4.3) |
-| 4 | Partages externes | **ouvert**, bloquant : S-07, S-08 |
-| 5 | Dossiers métier et historique de circuit | dossiers métier : règles en place ; historique : ouvert (S-09) |
-| 10 | Filtre « À traiter par moi » | fermé : la recherche répond |
+| 4 | Partages externes | **ouvert** : S-07 (bloquant), S-08 (mineur ; majeur avec `pypdf` 7) ; la « consultation seule » reste sans effet réel — un lien en lecture seule sert le fichier entier (200, `Content-Disposition: inline`) |
+| 5 | Dossiers métier et historique de circuit | **ouvert**, bloquant : aucune règle de visibilité, tout compte AITE lit les 40 dossiers, dont ceux du personnel, et un agent peut les modifier (essayé) — voir S-11 ; historique : S-09 |
+| 10 | Filtre « À traiter par moi » | erreur supprimée (la recherche répond), mais le filtre a été retiré des écrans (remplacé par « En circuit — mes documents », qui montre autre chose) : à remettre dans les vues de recherche des documents et des dossiers |
 | 14 | API REST | **ouvert** : clé encore acceptée dans l'adresse (`?api_key=`), en-tête CORS d'origine absent (essayés) ; détail des erreurs internes encore renvoyé (lu dans le code) |
 
 Les constats 1, 2 et 13 sont traités ailleurs dans ce rapport ou étaient déjà fermés. **Les autres (6 à 9, 11, 12, 15 à 22) n'ont pas été revérifiés sur cette branche.**
@@ -261,23 +262,27 @@ Le document `docs/ANALYSE_FLUX_WEBDAV_RESTANTS.md` de la branche récente liste 
 | F9 Suppression → archivage côté courrier | à faire | confirmé (C-04) |
 | F10 à F14 | à faire ou partiel | F12 (documentation) confirmé en plusieurs points ; F14 (aide au montage) non vérifiable ici |
 
-**Non listés par le projet et trouvés ici** : E-01, E-02, E-03, E-04, E-05, E-06, E-07, E-08, E-13, B-03, C-03, C-05, S-01, S-02, S-03, S-10, U-01.
+**Non listés par le projet et trouvés ici** : E-01, E-02, E-03, E-04, E-05, E-06, E-07, E-08, E-13, B-03, C-03, C-05, S-01, S-02, S-03, S-10, S-11, U-01, U-02 ; ainsi que S-07 à S-09, déjà signalés dans l'état des lieux de septembre.
 
 ---
 
 ## 7. Ordre de travail recommandé
 
 1. **Réunir le code.** Avancer `main` sur la branche récente (aucun conflit), y fusionner les 17 tests réseau du courrier (aucun conflit, ils passent), puis reporter à la main le refus 415 et le champ en double de ma branche. Ne pas fusionner ma branche.
-2. **Corriger ce qui perd ou expose des données**, dans cet ordre :
-   - S-07, S-08 et S-10 (fuite et altération de contenu) : règles d'accès, refus de changer `document_id`/`attachment_id`, verrouillage des versions ;
-   - C-01, une ligne à corriger, quatre pièces sur dix concernées ;
-   - la façon dont le lecteur ECM nomme et retrouve les fichiers (E-01, E-02, E-07), puis le remplacement au déplacement (E-03) ;
+2. **Corriger ce qui perd ou expose des données**, dans cet ordre (ces défauts se corrigent dans les modèles, hors WebDAV, sauf indication) :
+   - **S-07**, la seule fuite directe de contenu : des règles d'accès sur les partages, mais elles ne suffisent pas seules — il faut aussi refuser de changer `document_id`/`token` d'un lien hors `sudo()` et ajouter une règle globale de société (répare U-02) ;
+   - **S-11** : une règle de visibilité sur les dossiers métier (dossiers du personnel ouverts à tout agent) ;
+   - **S-08** : non pas une règle d'accès mais la fonction qui pose le filigrane — refuser de servir le fichier quand le filigrane échoue, et l'imposer aussi à la modification d'un partage ;
+   - **S-10** : versions immuables (droits retirés, création en `sudo()`, pièce jointe protégée, OCR en `sudo()`, empreinte des versions de courrier) ;
+   - **S-09** : règles d'accès sur les deux historiques de circuit et le journal de preuve ;
+   - **S-01, S-02, S-03, E-05** (confidentialité, gel juridique) : règle sur `aite.ecm.folder`, objet non recopié, contrôle du droit réel d'écriture, dérogations de gel réservées à `sudo()` ;
+   - **C-01**, une ligne à corriger, quatre pièces sur dix concernées ;
+   - la façon dont le lecteur ECM nomme et retrouve les fichiers (E-01, E-02), puis le remplacement au déplacement (E-03) ; **E-07** (synchronisation destructrice) attend la décision sur le nom des fichiers ;
    - E-04 et C-06 (report du 415, à compléter pour les fichiers binaires) ;
-   - C-03 puis C-02 et C-04 (enregistrements perdus, verrou, suppression) ;
-   - S-01, S-02, S-03 et E-05 (confidentialité, gel juridique), qui se corrigent dans les modèles et non dans WebDAV ;
-   - E-08 et E-13 (opérations simultanées) ;
-   - U-01, hors WebDAV, mais la preuve d'intégrité est un argument du produit.
-3. **Faire la recette sur de vrais postes** avant de déclarer quoi que ce soit « ok » pour la bureautique : Windows 11 avec Microsoft 365 (avec et sans le réglage par poste), une version d'Office sous licence en volume, un Mac. Le scénario existe (`docs/recette/SCENARIO_WEBDAV.md`, 72 cases, aucune cochée). C'est cette recette qui dira si B-02 est bloquant.
+   - C-03 puis C-02 et C-04 (enregistrements perdus, verrou, suppression) ; C-05 (écriture sur un courrier rejeté ou en signature) ;
+   - E-06 (images recompressées), E-08 et E-13 (opérations simultanées), B-03 (noms accentués macOS) ;
+   - U-01, hors WebDAV, mais la preuve d'intégrité est un argument du produit (et sérialiser `seal()`).
+3. **Faire la recette sur de vrais postes** avant de déclarer quoi que ce soit « ok » pour la bureautique : Windows 11 avec Microsoft 365 (avec et sans le réglage par poste), une version d'Office sous licence en volume, un Mac. Le scénario existe (`docs/recette/SCENARIO_WEBDAV.md`, 50 étapes et 13 lignes de bilan, aucune cochée). C'est cette recette qui dira si B-02 est bloquant.
 4. **Décider de la stratégie pour Word** si le réglage par poste n'est pas acceptable chez les clients : c'est une décision de produit, pas une correction.
 5. **Remettre l'installation d'aplomb** : I-01, I-02, I-03, I-05.
 
@@ -294,7 +299,7 @@ curl -u A:mdp -X LOCK -H 'Content-Type: text/xml' --data-binary @lockinfo.xml $E
 curl -u B:mdp -T autre.txt $ECM/Dossier/note.txt          # 423
 ```
 
-Suites du dépôt : `bash docs/recette/run_tests.sh` (tests Odoo), `python3 docs/recette/test_webdav.py` (scénario autonome, deux racines). Le détail de chaque essai, avec la commande et la réponse, figure dans l'annexe [`ETAT_WEBDAV_2026-12-27_ANNEXE.md`](ETAT_WEBDAV_2026-12-27_ANNEXE.md).
+Suites du dépôt : `bash docs/recette/run_tests.sh` (tests Odoo), `python3 docs/recette/test_webdav.py` (scénario autonome, deux racines). Le détail de chaque essai, avec la commande et la réponse, figure dans l'annexe [`ETAT_WEBDAV_2026-12-27_ANNEXE.md`](ETAT_WEBDAV_2026-12-27_ANNEXE.md), **sauf les ajouts du 28 décembre** (S-07 à S-11, U-01, U-02 et le § 5.9), dont le relevé n'y est pas repris.
 
 ---
 

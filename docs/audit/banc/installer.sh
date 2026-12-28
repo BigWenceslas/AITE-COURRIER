@@ -44,4 +44,9 @@ for paire in main:main latest:claude/amazing-brown-9qymkv clarke:claude/happy-cl
 done
 
 etape "contrôle"
-"$PY" "$ODOO" --version && echo "INSTALLATION OK" || echo "INSTALLATION EN ÉCHEC"
+ok=1
+"$PY" "$ODOO" --version || ok=0
+psql -h localhost -U odoo -d postgres -tAc 'select 1' >/dev/null 2>&1 || { echo "PostgreSQL : connexion impossible"; ok=0; }
+for l in main latest clarke recette; do [ -d "$RACINE/wt/$l/addons" ] || { echo "copie de branche absente : $l"; ok=0; }; done
+for c in cadaver litmus rclone mount.davfs; do command -v $c >/dev/null 2>&1 || { echo "client WebDAV absent : $c"; ok=0; }; done
+[ $ok = 1 ] && echo "INSTALLATION OK" || echo "INSTALLATION EN ÉCHEC"
