@@ -7,7 +7,7 @@
             <form string="Lien de partage">
                 <header>
                     <button name="action_deactivate" string="Désactiver" type="object"
-                            class="btn-danger" invisible="not active"/>
+                            class="btn-danger" invisible="not active or not can_manage"/>
                 </header>
                 <sheet>
                     <widget name="web_ribbon" title="Désactivé" bg_color="text-bg-danger"
@@ -15,10 +15,12 @@
                     <group>
                         <group>
                             <field name="name"/>
-                            <field name="document_id" options="{'no_create': True}"/>
+                            <field name="document_id" options="{'no_create': True}"
+                                   readonly="id"/>
                             <field name="recipient"/>
                             <field name="url" widget="CopyClipboardChar" readonly="1"/>
                             <field name="active" invisible="1"/>
+                            <field name="can_manage" invisible="1"/>
                         </group>
                         <group>
                             <field name="expiry_date"/>

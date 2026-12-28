@@ -21,7 +21,7 @@ class EcmShareController(http.Controller):
         return request.render('aite_ecm_share.share_landing', {
             'share': share,
             'document': share.document_id,
-            'version': share.document_id.latest_version_id,
+            'version': share._served_version(),
         })
 
     @http.route(['/ecm/share/<string:token>/file'], type='http',

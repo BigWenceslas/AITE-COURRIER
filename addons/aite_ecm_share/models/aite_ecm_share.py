@@ -6,7 +6,7 @@ import secrets
 from datetime import timedelta
 
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 
 _logger = logging.getLogger(__name__)
 
@@ -29,6 +29,7 @@ class AiteEcmShare(models.Model):
     """Lien de partage externe d'un document ECM."""
 
     _name = 'aite.ecm.share'
+    _inherit = 'aite.system.fields.mixin'
     _description = "Partage externe ECM"
     _order = 'id desc'
 
@@ -61,6 +62,12 @@ class AiteEcmShare(models.Model):
     recipient = fields.Char(string="Destinataire (info)")
     url = fields.Char(string="Lien", compute='_compute_url')
     is_valid = fields.Boolean(string="Valide", compute='_compute_is_valid')
+    can_manage = fields.Boolean(compute='_compute_can_manage')
+
+    @api.model
+    def _system_fields(self):
+        return super()._system_fields() | {
+            'token', 'download_count', 'last_access'}
 
     @api.depends('token')
     def _compute_url(self):
@@ -75,10 +82,24 @@ class AiteEcmShare(models.Model):
         for share in self:
             share.is_valid = share._check_valid(now)
 
+    def _is_share_manager(self):
+        return self.env.su or self.env.user.has_group(
+            'aite_courrier_base.group_manager') or self.env.user.has_group(
+            'aite_courrier_base.group_admin')
+
+    @api.depends_context('uid')
+    @api.depends('document_id.owner_id')
+    def _compute_can_manage(self):
+        manager = self._is_share_manager()
+        for share in self:
+            rec = share.sudo()
+            share.can_manage = manager or self.env.user in (
+                rec.create_uid | rec.document_id.owner_id)
+
     def _check_valid(self, now=None):
         self.ensure_one()
         now = now or fields.Datetime.now()
-        if not self.active or not self.document_id.active:
+        if not self.active or not self.document_id.sudo().active:
             return False
         if self.expiry_date and self.expiry_date < now:
             return False
@@ -100,8 +121,44 @@ class AiteEcmShare(models.Model):
                     share.token[:8], share.expiry_date or _("jamais")), 'ui')
         return shares
 
+    def write(self, vals):
+        if not self.env.su:
+            if 'document_id' in vals and any(
+                    share.sudo().document_id.id != vals['document_id']
+                    for share in self):
+                raise AccessError(_(
+                    "Un lien reste attaché à son document : créez un autre "
+                    "lien pour un autre document."))
+            if vals.get('active') and not self._is_share_manager() \
+                    and not all(self.sudo().mapped('active')):
+                raise AccessError(_(
+                    "Seul un manager peut réactiver un lien désactivé. Créez "
+                    "un nouveau lien."))
+        toggled = self.filtered(
+            lambda share: share.active != bool(vals['active'])) \
+            if 'active' in vals else self.browse()
+        res = super().write(vals)
+        for share in toggled.sudo():
+            self.env['aite.courrier.audit.log']._log(
+                self.env, _("Lien de partage réactivé") if share.active
+                else _("Lien de partage désactivé"), 'info',
+                'aite.ecm.document', share.document_id.id,
+                share.document_id.reference, share.name)
+        return res
+
     def action_deactivate(self):
-        self.write({'active': False})
+        """Fermer un lien est un geste de protection : son créateur et le
+        propriétaire du document le gardent même sans accès au document. Un
+        manager agit avec ses propres droits, société comprise."""
+        for share in self:
+            if not share.can_manage:
+                raise AccessError(_(
+                    "Seuls le créateur du lien, le propriétaire du document et "
+                    "un manager peuvent désactiver ce lien."))
+            rec = share.sudo()
+            mine = self.env.user in (
+                rec.create_uid | rec.document_id.owner_id)
+            (rec if mine else share).write({'active': False})
         return True
 
     # ------------------------------------------------------------------ #
@@ -118,11 +175,20 @@ class AiteEcmShare(models.Model):
             _("Lien %s — accès n°%d") % (self.token[:8],
                                           self.download_count), 'system')
 
+    def _served_version(self):
+        """La dernière version du document, et de lui seul : un pointeur
+        incohérent en base ne doit jamais faire servir un autre fichier."""
+        self.ensure_one()
+        document = self.document_id.sudo()
+        version = document.latest_version_id
+        return version if version.document_id == document \
+            else version.browse()
+
     def _served_content(self):
         """(nom de fichier, octets, mimetype) de la dernière version,
         filigranée si demandé et si PDF."""
         self.ensure_one()
-        version = self.document_id.latest_version_id
+        version = self._served_version()
         if not version:
             raise UserError(_("Ce document n'a pas encore de fichier."))
         raw = base64.b64decode(version.attachment_id.sudo().datas or b'')

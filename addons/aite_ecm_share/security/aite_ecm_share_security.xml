@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="0">
+
+        <!-- Un lien de partage donne accès au document sans compte : le lire,
+             c'est lire le document. Il suit donc les droits de lecture du
+             document (même domaine que « Version ECM : suit le document »,
+             dans aite_ecm_document). -->
+        <record id="rule_ecm_share_user_read" model="ir.rule">
+            <field name="name">Partage ECM : lecture (suit le document)</field>
+            <field name="model_id" ref="model_aite_ecm_share"/>
+            <field name="groups" eval="[(6, 0, [
+                ref('aite_courrier_base.group_agent'),
+                ref('aite_courrier_base.group_assistant'),
+                ref('aite_courrier_base.group_compta'),
+                ref('aite_courrier_base.group_signer'),
+                ref('aite_courrier_base.group_archive'),
+                ref('aite_courrier_base.group_audit')])]"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="False"/>
+            <field name="perm_create" eval="False"/>
+            <field name="perm_unlink" eval="False"/>
+            <field name="domain_force">['|', '|',
+                ('document_id.shared_user_ids', 'in', [user.id]),
+                ('document_id.editor_user_ids', 'in', [user.id]),
+                '&amp;',
+                '|', ('document_id.folder_id', '=', False),
+                '|', '&amp;', ('document_id.folder_id.effective_read_group_ids', '=', False),
+                           ('document_id.folder_id.effective_read_user_ids', '=', False),
+                     '|', ('document_id.folder_id.effective_read_group_ids', 'in', user.groups_id.ids),
+                          ('document_id.folder_id.effective_read_user_ids', 'in', [user.id]),
+                '|', ('document_id.confidentiality_code', 'not in', ['CONF', 'SEC']),
+                '|', ('document_id.owner_id', '=', user.id),
+                     ('document_id.create_uid', '=', user.id)]</field>
+        </record>
+
+        <!-- Créer ou régler un lien : son créateur ou le propriétaire du
+             document, à condition de pouvoir lire celui-ci. -->
+        <record id="rule_ecm_share_user_write" model="ir.rule">
+            <field name="name">Partage ECM : gestion (créateur ou propriétaire)</field>
+            <field name="model_id" ref="model_aite_ecm_share"/>
+            <field name="groups" eval="[(6, 0, [
+                ref('aite_courrier_base.group_agent'),
+                ref('aite_courrier_base.group_assistant'),
+                ref('aite_courrier_base.group_compta'),
+                ref('aite_courrier_base.group_signer'),
+                ref('aite_courrier_base.group_archive')])]"/>
+            <field name="perm_read" eval="False"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+            <field name="domain_force">['&amp;',
+                '|', ('create_uid', '=', user.id),
+                     ('document_id.owner_id', '=', user.id),
+                '|', '|',
+                ('document_id.shared_user_ids', 'in', [user.id]),
+                ('document_id.editor_user_ids', 'in', [user.id]),
+                '&amp;',
+                '|', ('document_id.folder_id', '=', False),
+                '|', '&amp;', ('document_id.folder_id.effective_read_group_ids', '=', False),
+                           ('document_id.folder_id.effective_read_user_ids', '=', False),
+                     '|', ('document_id.folder_id.effective_read_group_ids', 'in', user.groups_id.ids),
+                          ('document_id.folder_id.effective_read_user_ids', 'in', [user.id]),
+                '|', ('document_id.confidentiality_code', 'not in', ['CONF', 'SEC']),
+                '|', ('document_id.owner_id', '=', user.id),
+                     ('document_id.create_uid', '=', user.id)]</field>
+        </record>
+
+        <!-- Manager et Administrateur : accès complet (règle en OU). -->
+        <record id="rule_ecm_share_manager" model="ir.rule">
+            <field name="name">Partage ECM : manager / administrateur</field>
+            <field name="model_id" ref="model_aite_ecm_share"/>
+            <field name="groups" eval="[(6, 0, [
+                ref('aite_courrier_base.group_manager'),
+                ref('aite_courrier_base.group_admin')])]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+        </record>
+
+        <!-- Sociétés : comme les documents. -->
+        <record id="rule_ecm_share_company" model="ir.rule">
+            <field name="name">Partage ECM : multi-société</field>
+            <field name="model_id" ref="model_aite_ecm_share"/>
+            <field name="global" eval="True"/>
+            <field name="domain_force">['|', ('document_id.company_id', '=', False),
+                ('document_id.company_id', 'in', company_ids)]</field>
+        </record>
+
+    </data>
+</odoo>

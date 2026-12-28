@@ -17,10 +17,13 @@ Partagez un document avec un tiers **sans compte** et sans e-mail lourd :
 * **filigrane dynamique** incrusté dans le PDF servi (mention, date,
   identifiant du lien) — activé d'office pour les documents Confidentiel /
   Secret ;
+* un lien n'est visible que de qui peut lire le document ; il reste attaché
+  à ce document, et seuls son créateur, le propriétaire du document et les
+  gestionnaires le règlent ou le ferment ;
 * chaque accès est **journalisé** (audit source « Système », compteur sur
   le lien) ; la dernière version au moment de l'accès est servie.
 """,
-    'version': '18.0.2.0.0',
+    'version': '18.0.2.1.0',
     'category': 'AITE/ECM',
     'author': 'AITE Consulting',
     'website': 'https://www.aite-consulting.com',
@@ -29,6 +32,7 @@ Partagez un document avec un tiers **sans compte** et sans e-mail lourd :
     'depends': ['aite_ecm_document', 'web'],
     'data': [
         'security/ir.model.access.csv',
+        'security/aite_ecm_share_security.xml',
         'views/aite_ecm_share_views.xml',
         'views/aite_ecm_share_templates.xml',
     ],

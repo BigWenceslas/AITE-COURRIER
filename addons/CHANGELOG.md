@@ -1,5 +1,31 @@
 # Changelog — AITE Courrier / AITE ECM
 
+## 18.0.2.1.19 — Un lien de partage suit les droits de son document
+
+Lot « confidentialité », deuxième volet (S-07).
+
+**À faire après la mise à jour : renvoyer les liens.** La mise à niveau
+d'`aite_ecm_share` renouvelle l'adresse de **tous** les liens existants, y
+compris expirés ou désactivés. Les anciennes adresses ne répondent plus. Les
+réglages sont conservés, et le journal d'audit liste les liens encore valides
+à renvoyer (« Lien de partage renouvelé »).
+
+- **fix(ecm_share)** : un lien n'est visible que de qui peut lire le document.
+  L'écran **ECM › Documents › Partages externes** s'ouvre de nouveau pour un
+  agent (U-02).
+- **fix(ecm_share)** : un lien se règle par son créateur, par le propriétaire
+  du document ou par un manager. Ils peuvent aussi le désactiver, et c'est
+  tracé au journal. Seul un manager réactive un lien. Un créateur qui a perdu
+  l'accès au document ne voit plus son lien : le propriétaire ou un manager le
+  ferme.
+- **fix(ecm_share)** : un lien reste attaché à son document. Pour en partager
+  un autre, on crée un autre lien. Le jeton et les compteurs sont tenus par le
+  système.
+- **fix(ecm_share)** : seule une version du document partagé peut être servie.
+
+**Ce qui change** : un collègue ne règle plus le lien d'un autre, et le rôle
+Audit ne voit que les liens des documents qu'il peut lire.
+
 ## 18.0.2.1.18 — Une version déposée ne change plus
 
 Lot « confidentialité », premier volet (S-10). Les versions de document
