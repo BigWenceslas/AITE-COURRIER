@@ -284,6 +284,8 @@ class AiteEcmWebdav(models.AbstractModel):
                     raise WebdavLocked(_("Réservé par %s") % doc.checkout_user_id.name)
                 if doc.is_locked:
                     raise WebdavLocked(_("Document finalisé ou archivé"))
+                if doc._frozen_by_hold():
+                    raise WebdavLocked(_("Document sous gel juridique"))
                 doc.with_context(audit_source='webdav').add_version(
                     filename, datas, _("Enregistré depuis le lecteur réseau"))
                 return doc, False
@@ -325,6 +327,8 @@ class AiteEcmWebdav(models.AbstractModel):
             return self._lock_free_name(path)
         if doc.is_locked:
             raise WebdavLocked(_("Document finalisé ou archivé"))
+        if doc._frozen_by_hold():
+            raise WebdavLocked(_("Document sous gel juridique"))
         if doc.is_checked_out and not doc.checked_out_by_me:
             raise WebdavLocked(_("Réservé par %s") % doc.checkout_user_id.name)
         if not doc.is_checked_out:

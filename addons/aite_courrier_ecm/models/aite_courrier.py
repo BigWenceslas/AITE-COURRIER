@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 from odoo import _, api, fields, models
+from odoo.exceptions import UserError
 
 from odoo.addons.aite_courrier_base.models.aite_system_fields_mixin import (
     SYSTEM_CALL)
@@ -43,3 +44,14 @@ class AiteCourrier(models.Model):
                 'responsible_id'} & set(vals):
             self.mapped('document_ids')._ecm_try_sync()
         return res
+
+    def unlink(self):
+        """Supprimer le courrier emporterait ses pièces, donc le fichier de
+        leurs doubles gelés."""
+        self.check_access('unlink')
+        pieces = self.sudo().document_ids
+        if any(pieces._ecm_held(ecm) for ecm in pieces.ecm_document_id):
+            raise UserError(_(
+                "Gel juridique actif sur une pièce : ce courrier ne peut pas "
+                "être supprimé."))
+        return super().unlink()

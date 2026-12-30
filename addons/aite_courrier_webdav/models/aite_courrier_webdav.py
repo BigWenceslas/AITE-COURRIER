@@ -242,6 +242,8 @@ class AiteCourrierWebdav(models.AbstractModel):
             raise WebdavForbidden()
         except ValidationError as error:
             raise WebdavConflict(str(error))
+        except UserError as error:                  # gel juridique
+            raise WebdavLocked(str(error))
         return {'created': created}
 
     # ------------------------------------------------------------------ #

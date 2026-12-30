@@ -167,6 +167,31 @@ class TestNextcloud(TransactionCase):
         self.assertEqual(doc.nc_sync_state, 'conflict')
         self.assertEqual(doc.version_count, 1)
 
+    def test_05b_legal_hold(self):
+        """Un document gelé passe en conflit sans arrêter la synchronisation ;
+        un dossier gelé reçoit encore de nouveaux documents."""
+        if 'aite.ecm.legal.hold' not in self.env:
+            self.skipTest("gel juridique non installé")
+        held, free = self._doc("Gelé"), self._doc("Libre")
+        for doc in (held, free):
+            doc.add_version("contrat.pdf", base64.b64encode(PDF1))
+        Hold = self.env['aite.ecm.legal.hold']
+        Hold.create({'name': "Litige", 'document_ids': [
+            (6, 0, held.ids)]}).action_activate()
+        for doc in (held, free):
+            self.fake.modify(doc.nc_path, PDF2)
+        self.env['aite.ecm.document']._nc_poll(self.fake)
+        self.assertEqual((held.nc_sync_state, held.version_count),
+                         ('conflict', 1))
+        self.assertEqual((free.nc_sync_state, free.version_count),
+                         ('synced', 2))
+        Hold.create({'name': "Dossier", 'folder_ids': [
+            (6, 0, self.folder.ids)]}).action_activate()
+        late = self._doc("Tardif")
+        late.add_version("contrat.pdf", base64.b64encode(PDF1))
+        self.assertEqual((late.nc_sync_state, late.version_count),
+                         ('synced', 1))
+
     def test_06_same_content(self):
         doc = self._doc()
         doc.add_version("contrat.pdf", base64.b64encode(PDF1))

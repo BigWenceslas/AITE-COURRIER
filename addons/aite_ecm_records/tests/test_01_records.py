@@ -8,6 +8,9 @@ from odoo import fields
 from odoo.exceptions import UserError
 from odoo.tests import TransactionCase, tagged
 
+from odoo.addons.aite_courrier_base.models.aite_system_fields_mixin import (
+    SYSTEM_CALL)
+
 PDF = base64.b64encode(b"%PDF-1.4\n%records\n%%EOF\n")
 
 
@@ -156,7 +159,7 @@ class TestRecords(TransactionCase):
         doc.sudo()._retention_compute()
         with self.assertRaises(UserError):
             doc.sudo().unlink()
-        doc.sudo().with_context(force_unlink=True).unlink()
+        doc.sudo().with_context(force_unlink=SYSTEM_CALL).unlink()
 
     def test_06_box(self):
         box = self.env['aite.ecm.box'].create({'name': "Factures 2019",

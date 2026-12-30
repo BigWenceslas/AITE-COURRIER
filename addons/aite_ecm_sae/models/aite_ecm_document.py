@@ -10,6 +10,9 @@ import os
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
+from odoo.addons.aite_courrier_base.models.aite_system_fields_mixin import (
+    SYSTEM_CALL)
+
 _logger = logging.getLogger(__name__)
 PDFA_SOURCES = ('doc', 'docx', 'odt', 'rtf', 'txt', 'xls', 'xlsx', 'ods',
                 'ppt', 'pptx', 'odp', 'pdf', 'jpg', 'jpeg', 'png', 'tif',
@@ -185,8 +188,11 @@ class AiteEcmDocument(models.Model):
                     "La conversion PDF/A a échoué : LibreOffice (soffice) "
                     "doit être installé sur le serveur."))
             base = (version.file_name or doc.name).rsplit('.', 1)[0]
+            # ``records_bypass`` : un gel juridique admet la copie de
+            # préservation, qui n'altère pas l'original.
             new_version = doc.sudo().with_context(
-                audit_source='system').add_version(
+                audit_source='system',
+                records_bypass=SYSTEM_CALL).add_version(
                 "%s_PDFA.pdf" % base, base64.b64encode(pdfa),
                 _("Copie de préservation PDF/A"))
             doc.sudo().write({'pdfa_version_id': new_version.id})

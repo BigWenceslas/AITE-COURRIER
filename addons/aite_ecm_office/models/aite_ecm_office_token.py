@@ -164,7 +164,8 @@ class AiteEcmOfficeToken(models.Model):
         doc = self._doc()
         version = doc.latest_version_id
         base = self.env['ir.config_parameter'].sudo().get_param('web.base.url', '')
-        can_write = bool(self.can_write and not doc.is_locked and (
+        can_write = bool(self.can_write and not doc.is_locked
+                         and not doc._frozen_by_hold() and (
             not doc.is_checked_out or doc.checkout_user_id == self.user_id))
         return {
             'BaseFileName': version.file_name or "%s.%s" % (
@@ -212,6 +213,9 @@ class AiteEcmOfficeToken(models.Model):
         if doc.is_locked:
             return 409, {'X-WOPI-Lock': self.lock_id or '',
                          'X-WOPI-LockFailureReason': 'document verrouillé'}
+        if doc._frozen_by_hold():
+            return 409, {'X-WOPI-Lock': self.lock_id or '',
+                         'X-WOPI-LockFailureReason': 'gel juridique'}
         if lock_id and self.lock_id and lock_id != self.lock_id:
             return 409, {'X-WOPI-Lock': self.lock_id}
         if doc.is_checked_out and doc.checkout_user_id != self.user_id:
@@ -233,6 +237,9 @@ class AiteEcmOfficeToken(models.Model):
         if doc.is_locked:
             return 409, {'X-WOPI-Lock': self.lock_id or '',
                          'X-WOPI-LockFailureReason': 'document verrouillé'}
+        if doc._frozen_by_hold():
+            return 409, {'X-WOPI-Lock': self.lock_id or '',
+                         'X-WOPI-LockFailureReason': 'gel juridique'}
         if doc.is_checked_out and doc.checkout_user_id != self.user_id:
             return 409, {'X-WOPI-Lock': self.lock_id or '',
                          'X-WOPI-LockFailureReason': 'réservé par %s'

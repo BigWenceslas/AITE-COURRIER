@@ -9,6 +9,9 @@ from dateutil.relativedelta import relativedelta
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 
+from odoo.addons.aite_courrier_base.models.aite_system_fields_mixin import (
+    SYSTEM_CALL)
+
 _logger = logging.getLogger(__name__)
 
 RETENTION_STATES = [
@@ -19,6 +22,11 @@ RETENTION_STATES = [
     ('permanent', "Conservation définitive"),
     ('disposed', "Éliminée"),
 ]
+
+
+# Réservation et champ de dépôt : manipulation du document, pas contenu.
+HANDLING_FIELDS = {'checkout_user_id', 'checkout_date', 'checkout_expiry',
+                   'upload_file', 'upload_filename', 'upload_comment'}
 
 
 class AiteEcmDocument(models.Model):
@@ -50,7 +58,8 @@ class AiteEcmDocument(models.Model):
     legal_hold_ids = fields.Many2many(
         comodel_name='aite.ecm.legal.hold',
         relation='aite_ecm_legal_hold_document_rel',
-        column1='document_id', column2='hold_id', string="Gels juridiques")
+        column1='document_id', column2='hold_id', string="Gels juridiques",
+        copy=False)
     legal_hold_active = fields.Boolean(
         string="Sous gel juridique", compute='_compute_legal_hold',
         store=True, index=True)
@@ -76,7 +85,9 @@ class AiteEcmDocument(models.Model):
         dossier parent) : ``{id du document: gels}``."""
         Hold = self.env['aite.ecm.legal.hold'].sudo()
         by_folder = {}
-        for hold in Hold.search([('state', '=', 'active')]):
+        # Archiver un dossier de classement ne lève pas le gel.
+        for hold in Hold.search([('state', '=', 'active')]).with_context(
+                active_test=False):
             for folder in hold.folder_ids:
                 by_folder.setdefault(folder.id, Hold.browse())
                 by_folder[folder.id] |= hold
@@ -308,11 +319,14 @@ class AiteEcmDocument(models.Model):
         ajoutent des champs de cette nature (scellement, miroirs) complètent
         cette liste plutôt que d'utiliser ``records_bypass``.
         """
-        return {'legal_hold_ids', 'retention_rule_id', 'retention_start',
-                'retention_deadline', 'retention_state', 'final_fate',
-                'retention_note', 'legal_hold_active', 'box_id',
-                'paper_original', 'personal_data', 'message_ids',
-                'activity_ids', 'message_follower_ids'}
+        # Un module chargé avant celui-ci peut aussi compléter la liste.
+        inherited = getattr(super(), '_records_free_fields', None)
+        return (inherited() if inherited else set()) | {
+            'legal_hold_ids', 'retention_rule_id', 'retention_start',
+            'retention_deadline', 'retention_state', 'final_fate',
+            'retention_note', 'legal_hold_active', 'box_id',
+            'paper_original', 'personal_data', 'message_ids',
+            'activity_ids', 'message_follower_ids'}
 
     def _held_now(self):
         """Documents réellement sous gel, marqueur stocké revérifié.
@@ -333,17 +347,33 @@ class AiteEcmDocument(models.Model):
                          ", ".join(stale.mapped('reference')))
         return flagged - stale
 
+    def _has_content(self):
+        """Un fichier non vide a déjà été déposé. L'Explorateur Windows crée
+        un fichier vide, puis y dépose le contenu : ce premier dépôt n'est pas
+        une modification."""
+        self.ensure_one()
+        return any(version.attachment_id.file_size
+                   for version in self.sudo().version_ids)
+
+    def _frozen_by_hold(self):
+        frozen = super()._frozen_by_hold()
+        if self._records_flag('records_bypass'):      # copie de préservation
+            return frozen
+        return frozen | self._held_now().filtered(lambda d: d._has_content())
+
     @api.model
     def _system_fields(self):
+        # Un document entre dans un gel, ou en sort, depuis la fiche du gel.
         return super()._system_fields() | {
-            'legal_hold_active', 'retention_rule_id', 'retention_start',
+            'legal_hold_ids', 'legal_hold_active', 'retention_rule_id', 'retention_start',
             'retention_deadline', 'retention_state', 'final_fate',
             'retention_note'}
 
     def _records_flag(self, name):
         """Drapeau technique du contexte, honoré pour le seul code serveur :
-        un utilisateur peut mettre ce qu'il veut dans le contexte."""
-        return bool(self.env.su and self.env.context.get(name))
+        un utilisateur peut mettre ce qu'il veut dans le contexte, que
+        ``sudo`` conserve ; il ne peut pas fournir ``SYSTEM_CALL``."""
+        return self.env.su and self.env.context.get(name) is SYSTEM_CALL
 
     @api.model
     def _may_force_rule(self):
@@ -362,14 +392,33 @@ class AiteEcmDocument(models.Model):
                 "archivistes et managers."))
         if not self._records_flag('records_bypass'):
             protected = set(vals) - self._records_free_fields()
+            if vals.get('active') and protected == {
+                    'active', 'trashed_date', 'trashed_uid'} \
+                    and not (vals['trashed_date'] or vals['trashed_uid']):
+                # Sortir de la corbeille ne modifie pas le document.
+                protected = set()
             if protected:
                 held = self._held_now()
+                if held and protected <= HANDLING_FIELDS:
+                    # Libérer une réservation ou vider le champ de dépôt ne
+                    # touche pas au document ; réserver est refusé, sauf pour
+                    # un premier dépôt.
+                    held = held.filtered(lambda d: d._has_content()) \
+                        if any(vals[name] for name in protected) \
+                        else held.browse()
                 if held:
                     raise UserError(_(
                         "Gel juridique actif (%s) : le document « %s » ne peut "
                         "pas être modifié.",
                         held[0].legal_hold_names, held[0].name))
         return super().write(vals)
+
+    def _check_hold_on_versions(self):
+        frozen = self._frozen_by_hold()
+        if frozen:
+            raise UserError(_(
+                "Gel juridique actif : les versions du document « %s » ne "
+                "changent pas.", frozen[0].name))
 
     def action_trash(self):
         held = self._held_now()
@@ -435,3 +484,90 @@ class AiteEcmDocument(models.Model):
             'legal_hold': self.legal_hold_active,
         })
         return rec
+
+
+class AiteEcmDocumentVersion(models.Model):
+    """Dernier rempart : le gel vaut aussi pour les versions créées ou
+    retirées sans passer par le document (miroir d'une pièce de courrier)."""
+
+    _inherit = 'aite.ecm.document.version'
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        documents = self.env['aite.ecm.document'].browse(
+            {vals['document_id'] for vals in vals_list
+             if vals.get('document_id')})
+        documents._check_hold_on_versions()
+        return super().create(vals_list)
+
+    def unlink(self):
+        self.document_id._check_hold_on_versions()
+        return super().unlink()
+
+
+class AiteEcmFolder(models.Model):
+    """Un gel posé sur un dossier de classement couvre toute sa branche : on
+    n'en fait pas sortir de documents en déplaçant ou en supprimant un
+    dossier."""
+
+    _inherit = 'aite.ecm.folder'
+
+    def _branch_documents(self):
+        return self.env['aite.ecm.document'].sudo().with_context(
+            active_test=False).search([('folder_id', 'child_of', self.ids)])
+
+    def write(self, vals):
+        if 'parent_id' not in vals:
+            return super().write(vals)
+        documents = self._branch_documents()
+        before = documents._legal_holds()
+        res = super().write(vals)
+        after = documents._legal_holds()
+        for doc in documents:
+            lost = before[doc.id] - after[doc.id]
+            if lost:
+                raise UserError(_(
+                    "Gel juridique actif (%s) : ce dossier contient des "
+                    "documents gelés, il ne peut pas quitter sa branche.",
+                    ", ".join(lost.mapped('name'))))
+        documents.filtered(
+            lambda d: before[d.id] != after[d.id])._retention_recompute_ids()
+        return res
+
+    def unlink(self):
+        holds = self.env['aite.ecm.legal.hold'].sudo().with_context(
+            active_test=False).search([
+                ('state', '=', 'active'), ('folder_ids', 'child_of', self.ids)])
+        if holds or self._branch_documents()._held_now():
+            raise UserError(_(
+                "Gel juridique actif : ce dossier ne peut pas être supprimé."))
+        return super().unlink()
+
+
+class AiteEcmDocumentLink(models.Model):
+    """Les relations qui partent d'un document gelé ne changent pas."""
+
+    _inherit = 'aite.ecm.document.link'
+
+    def _check_link_hold(self):
+        held = self.document_id._held_now()
+        if held:
+            raise UserError(_(
+                "Gel juridique actif : les relations du document « %s » ne "
+                "changent pas.", held[0].name))
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        links = super().create(vals_list)
+        links._check_link_hold()
+        return links
+
+    def write(self, vals):
+        self._check_link_hold()
+        res = super().write(vals)
+        self._check_link_hold()
+        return res
+
+    def unlink(self):
+        self._check_link_hold()
+        return super().unlink()

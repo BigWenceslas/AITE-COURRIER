@@ -4,6 +4,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from odoo import fields
+from odoo.exceptions import UserError
 from odoo.tests import TransactionCase, tagged
 
 from odoo.addons.aite_ecm_office.models import aite_ecm_document as ecm_doc_module
@@ -100,6 +101,29 @@ class TestOfficeGoogle(TransactionCase):
             self.assertFalse(doc.gdrive_file_id)
             self.assertFalse(doc.is_checked_out)
 
+    def test_08_google_under_legal_hold(self):
+        """La copie Google modifiée n'est pas perdue."""
+        if 'aite.ecm.legal.hold' not in self.env:
+            self.skipTest("gel juridique non installé")
+        doc = self.doc.with_user(self.user)
+        self.user.sudo().write({'ecm_google_refresh_token': 'rt',
+                                'ecm_google_access_token': 'at',
+                                'ecm_google_token_expiry': '2099-01-01 00:00:00'})
+        with patch.object(ecm_doc_module, 'GoogleDriveClient', lambda token: self.fake):
+            doc.action_open_google()
+            self.env['aite.ecm.legal.hold'].create({
+                'name': "Litige", 'document_ids': [
+                    (6, 0, doc.ids)]}).action_activate()
+            self.fake.edit('gfile-1', base64.b64decode(DOCX2))
+            with self.assertRaises(UserError), self.cr.savepoint():
+                doc.action_google_finish()
+            self.assertIn('gfile-1', self.fake.files)
+            self.assertEqual((doc.version_count, doc.gdrive_file_id),
+                             (1, 'gfile-1'))
+            self.fake.files['gfile-1']['modifiedTime'] = doc.gdrive_modified
+            doc.action_google_finish()
+            self.assertNotIn('gfile-1', self.fake.files)
+
 
 DISCOVERY = """<?xml version="1.0" encoding="UTF-8"?>
 <wopi-discovery><net-zone name="external-http">
@@ -189,3 +213,15 @@ class TestOfficeWopi(TransactionCase):
             'aite_ecm_office.wopi_server_url', '')
         pdf.invalidate_recordset(['wopi_available'])
         self.assertFalse(pdf.wopi_available)
+
+    def test_09_wopi_under_legal_hold(self):
+        if 'aite.ecm.legal.hold' not in self.env:
+            self.skipTest("gel juridique non installé")
+        token = self.Token._issue(self.doc, self.agent, True)
+        self.env['aite.ecm.legal.hold'].create({
+            'name': "Litige", 'document_ids': [
+                (6, 0, self.doc.ids)]}).action_activate()
+        self.assertFalse(token.check_file_info()['UserCanWrite'])
+        self.assertEqual(token.lock('lock-1')[0], 409)
+        self.assertEqual(token.put_file(b"PK modifie", 'lock-1')[0], 409)
+        self.assertEqual(self.doc.version_count, 1)

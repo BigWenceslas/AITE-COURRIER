@@ -8,3 +8,14 @@
 | T04 Bordereau | « Rassembler » ne prend que les documents échus, à éliminer et non gelés ; validation par un manager ; exécution → documents supprimés, lignes conservées avec empreinte, certificat déposé |
 | T05 Protection | Suppression directe d'un document sous conservation refusée (passer par un bordereau) ; document gelé jamais éliminé même dans un bordereau validé |
 | T06 Archives physiques | Boîte créée avec code séquentiel, prêt et retour, documents liés |
+
+## Gel juridique (`test_02_hold.py`)
+
+| Cas | Attendu |
+|---|---|
+| T01-T03 Rattachement | `legal_hold_ids` refusé à tous les rôles, à l'écriture comme à la création ; la copie d'un document gelé est libre |
+| T04-T06 Versions | Aucune nouvelle version, même en `sudo` ; copie de préservation PDF/A admise |
+| T07-T08 Dépôt | Premier fichier admis dans un dossier gelé, puis figé ; une réservation se libère |
+| T10-T11 Gel | État tenu par les deux actions ; périmètre d'un gel actif réservé aux managers et tracé |
+| T20-T22 Classement | Pas de sortie par déplacement, suppression ou archivage d'un dossier ; corbeille non purgée, restauration possible |
+| T30-T32 Écran et reste | Gel créé, posé et levé depuis la fiche ; motif réservé au manager et figé ; relations figées |

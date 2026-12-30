@@ -435,6 +435,16 @@ class AiteEcmDocument(models.Model):
     # ================================================================== #
     # Versions
     # ================================================================== #
+    def _frozen_by_hold(self):
+        """Crochet : documents dont le contenu est figé par un gel juridique
+        (``aite_ecm_records``). Vaut pour tous, code en ``sudo`` compris :
+        synchronisations et miroirs passent aussi par :meth:`add_version`."""
+        return self.browse()
+
+    def _hold_released(self):
+        """Crochet : documents qui viennent de sortir d'un gel juridique."""
+        return True
+
     def _next_version_label(self):
         self.ensure_one()
         numbers = [int(v.version[1:]) for v in self.version_ids
@@ -453,6 +463,10 @@ class AiteEcmDocument(models.Model):
             raise AccessError(_(
                 "Téléversement impossible : document verrouillé, réservé "
                 "par un autre utilisateur ou accès refusé."))
+        if self._frozen_by_hold():
+            raise UserError(_(
+                "Gel juridique actif : le document « %s » ne reçoit plus de "
+                "version.", self.name))
         if not filename:
             raise ValidationError(_("Le nom du fichier est requis."))
         extension = filename.rsplit('.', 1)[-1].lower() \

@@ -13,6 +13,14 @@ class AiteCourrierDocument(models.Model):
     def _nc_model_enabled(self):
         return self._nc_params()['sync_courrier']
 
+    def _nc_can_pull(self):
+        allowed, reason = super()._nc_can_pull()
+        # Pièce dont le double ECM est gelé (``aite_courrier_ecm`` facultatif).
+        if allowed and 'ecm_document_id' in self._fields \
+                and self.sudo().ecm_document_id._frozen_by_hold():
+            return False, _("document sous gel juridique dans Odoo")
+        return allowed, reason
+
     def _nc_target_dir(self):
         self.ensure_one()
         courrier = self.courrier_id

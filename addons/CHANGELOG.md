@@ -1,5 +1,44 @@
 # Changelog — AITE Courrier / AITE ECM
 
+## 18.0.2.1.22 — Un gel juridique tient jusqu'à sa levée
+
+Lot « confidentialité », cinquième volet (E-05). Le gel se contournait par
+l'API, et un document gelé recevait encore des versions.
+
+- **fix(ecm_records)** : un document entre dans un gel, ou en sort, depuis la
+  fiche du gel. Un gel se pose et se lève par ses deux boutons ; un gel actif
+  ne se supprime pas. Le motif de la levée se saisit par un manager et ne
+  change plus ensuite.
+- **fix(ecm_records)** : le périmètre d'un gel actif ne change que par un
+  manager, et chaque document ajouté ou retiré est tracé au journal d'audit.
+- **fix(ecm_records)** : un document gelé ne reçoit plus de version, par aucun
+  chemin (écran, API, lecteur réseau, éditeur en ligne, Google, Nextcloud,
+  courrier). Seule la copie de préservation PDF/A reste admise. On
+  n'ajoute, ne modifie ni ne retire plus ses relations.
+- **fix(ecm_records)** : un dossier de classement gelé ne se vide pas en
+  déplaçant, supprimant ou archivant un dossier. Un dossier déplacé dans une
+  branche gelée est gelé à son tour.
+- **fix(ecm_records)** : les documents déjà en corbeille sont couverts par le
+  gel de leur dossier ; la purge ne les détruit plus. La mise à niveau
+  l'applique aux gels déjà posés.
+- **fix(ecm_webdav, courrier_webdav)** : l'écriture d'un fichier gelé répond
+  423 « Verrouillé », comme annoncé dans la documentation.
+- **fix(courrier_ecm)** : une pièce dont le double ECM est gelé ne reçoit plus
+  de version, et son courrier ne se supprime pas ; une pièce arrivée dans un
+  dossier gelé garde un double complet. À la levée, le double rattrape ce qui a
+  changé côté courrier ; un courrier devenu confidentiel ferme son double sans
+  attendre.
+- **fix(ecm_nextcloud)** : un document gelé modifié dans Nextcloud passe en
+  conflit sans interrompre la synchronisation des autres.
+- **fix(ecm_office)** : « Terminer » l'édition Google conserve la copie quand
+  ses modifications ne peuvent pas être importées.
+
+**Ce qui change** : un dossier gelé reçoit encore de nouveaux documents, figés
+dès leur premier fichier. Un script qui écrivait `legal_hold_ids` ou l'état
+d'un gel doit passer par la fiche et les actions du gel. Les drapeaux de
+contexte `records_bypass`, `disposition` et `force_unlink` n'agissent sur la
+conservation qu'avec la valeur `SYSTEM_CALL`, réservée au code serveur.
+
 ## 18.0.2.1.21 — Les dossiers du personnel aux RH et aux managers
 
 Lot « confidentialité », quatrième volet (S-11). Les dossiers métier n'avaient

@@ -26,6 +26,9 @@ from datetime import datetime, timedelta
 
 from odoo import fields
 
+from odoo.addons.aite_courrier_base.models.aite_system_fields_mixin import (
+    SYSTEM_CALL)
+
 from . import data_fr as D
 from .pdf import make_pdf
 
@@ -1352,7 +1355,8 @@ def purge(env, log=None):
         if not entries:
             continue
         records = env[model].with_context(
-            active_test=False, force_unlink=True, disposition=True).browse(
+            active_test=False, force_unlink=SYSTEM_CALL,
+            disposition=SYSTEM_CALL).browse(
                 entries.mapped('res_id')).exists()
         if model in ('res.users', 'res.partner'):
             # Ni les comptes ni les tiers qui leur sont rattachés ne sont
@@ -1390,8 +1394,8 @@ def _purge_orphans(env, log):
     Document = env.get('aite.ecm.document')
     if Document is None:
         return
-    Document = Document.with_context(active_test=False, force_unlink=True,
-                                     disposition=True)
+    Document = Document.with_context(active_test=False, force_unlink=SYSTEM_CALL,
+                                     disposition=SYSTEM_CALL)
     mirrors = Document.search([('res_model', '=', 'aite.courrier')])
     orphans = mirrors.filtered(
         lambda d: not env['aite.courrier'].browse(d.res_id).exists()) \

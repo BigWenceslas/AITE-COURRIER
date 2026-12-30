@@ -11,7 +11,7 @@
                             confirm="Les documents visés deviendront non modifiables et non destructibles. Confirmer ?"/>
                     <button name="action_lift" string="Lever le gel" type="object"
                             class="btn-warning" invisible="state != 'active'"/>
-                    <field name="state" widget="statusbar" statusbar_visible="draft,active,lifted"/>
+                    <field name="state" widget="statusbar" readonly="1" statusbar_visible="draft,active,lifted"/>
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">

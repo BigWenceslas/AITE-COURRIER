@@ -4,7 +4,7 @@ Trois niveaux de vérification, complémentaires et tous rejouables :
 
 | Niveau | Ce qu'il éprouve | Outil | Volume |
 | --- | --- | --- | --- |
-| **Tests unitaires et d'intégration** | règles métier, droits, calculs, contrôleurs HTTP | tests Odoo (`--test-enable`) | **359 tests**, 25 modules |
+| **Tests unitaires et d'intégration** | règles métier, droits, calculs, contrôleurs HTTP | tests Odoo (`--test-enable`) | **383 tests**, 25 modules |
 | **Recette applicative (UAT)** | parcours réels, dans un vrai navigateur, sous l'identité des rôles | `docs/recette/uat_runner.py` (Playwright) | **18 scénarios**, 49 captures |
 | **Recette des interfaces** | WebDAV, API REST, lien de partage — vus d'un client externe | `docs/recette/uat_interfaces.py` | **18 contrôles** |
 
@@ -74,7 +74,7 @@ l'`addons_path`) : 26 modules, 342 tests au 25/09/2026.
 | `aite_courrier_capture` | 9 | passerelle e-mail, pièces jointes filtrées, audit |
 | `aite_courrier_ocr` | 9 | file d'indexation, couche texte PDF, recherche par contenu |
 | `aite_courrier_reponse` | 10 | modèles fusionnés, PDF versionné, courrier sortant, envoi |
-| `aite_courrier_webdav` | 15 | service WebDAV du courrier, contrôle d'accès |
+| `aite_courrier_webdav` | 16 | service WebDAV du courrier, contrôle d'accès |
 | `aite_courrier_portal` | 14 | cloisonnement des tiers, dépôt multi-fichiers et refus tracés, suivi, pièces à jeton |
 | `aite_courrier` | 3 | tableau de bord (clés de boucle, agrégats) |
 | `aite_ecm_document` | 37 | document, versions, réservation, corbeille, droits, explorateur |
@@ -82,13 +82,13 @@ l'`addons_path`) : 26 modules, 342 tests au 25/09/2026.
 | `aite_ecm_dossier` | 22 | dossiers métier, complétude, circuit, accès aux dossiers du personnel |
 | `aite_ecm_share` | 39 | validité des liens, filigrane, accès public, quotas |
 | `aite_ecm_api` | 11 | clé d'API, lecture, écriture, droits du porteur, OpenAPI |
-| `aite_courrier_ecm` | 17 | miroir des pièces de courrier vers l'ECM |
-| `aite_ecm_records` | 13 | règles, échéances, gel juridique (marqueur périmé compris), bordereaux, boîtes |
+| `aite_courrier_ecm` | 19 | miroir des pièces de courrier vers l'ECM |
+| `aite_ecm_records` | 29 | règles, échéances, gel juridique (marqueur périmé compris, tenue côté serveur), bordereaux, boîtes |
 | `aite_ecm_sae` | 10 | scellement, chaîne de preuve, horodatage, export SEDA |
-| `aite_ecm_webdav` | 9 | serveur WebDAV ECM (PROPFIND, GET, PUT, LOCK, MOVE) |
-| `aite_ecm_office` | 6 | jetons WOPI, aller-retour Google Docs |
-| `aite_ecm_nextcloud` | 15 | envoi, import, conflits, sondage, webhook |
-| `aite_ecm_nextcloud_courrier` | 8 | miroir Nextcloud des pièces de courrier |
+| `aite_ecm_webdav` | 23 | serveur WebDAV ECM (PROPFIND, GET, PUT, LOCK, MOVE) |
+| `aite_ecm_office` | 8 | jetons WOPI, aller-retour Google Docs |
+| `aite_ecm_nextcloud` | 16 | envoi, import, conflits, sondage, webhook |
+| `aite_ecm_nextcloud_courrier` | 9 | miroir Nextcloud des pièces de courrier |
 | `aite_ecm_demo` | 10 | plan de génération, phases, purge (résidus des ponts compris), cohérence des compteurs |
 | `aite_ecm` | 16 | intégrité de l'assemblage + parcours fonctionnel complet (courrier → circuit → ECM → preuve → partage → WebDAV → API) |
 | `aite_courrier_sign_oca` | 12 | demande, garde par passage d'étape, PDF signé en GED, remplacement et annulation, pièce verrouillée, droits du demandeur, cloisonnement des demandes et des jetons, téléchargement, signature anonyme par le lien *(optionnel, `sign_oca`)* |

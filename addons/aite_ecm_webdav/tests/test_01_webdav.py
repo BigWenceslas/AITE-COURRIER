@@ -424,3 +424,20 @@ class TestEcmWebdav(HttpCase):
             'Destination': self._destination("Juridique et contrats/Renommé")})
         self.assertEqual(resp.status_code, 403)
         self.assertEqual(self._dav('DELETE', "Juridique et contrats/Agents").status_code, 403)
+
+    def test_90_legal_hold(self):
+        """Sous gel : 423, sans nouvelle version ; l'ouverture reste possible."""
+        if 'aite.ecm.legal.hold' not in self.env:
+            self.skipTest("gel juridique non installé")
+        self.env['aite.ecm.legal.hold'].create({
+            'name': "Litige DAV",
+            'document_ids': [(6, 0, self.doc.ids)]}).action_activate()
+        path = "Juridique et contrats/%s - Contrat DAV.docx" % self.doc.reference
+        for method, code in (('PUT', 423), ('LOCK', 423), ('DELETE', 403),
+                             ('GET', 200)):
+            resp = self._dav(method, path, data=base64.b64decode(DOCX2)
+                             if method == 'PUT' else None)
+            self.assertEqual(resp.status_code, code, method)
+        self.doc.invalidate_recordset()
+        self.assertEqual(self.doc.version_count, 1)
+        self.assertFalse(self.doc.is_checked_out)

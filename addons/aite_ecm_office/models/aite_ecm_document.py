@@ -120,6 +120,16 @@ class AiteEcmDocument(models.Model):
     gdrive_error = fields.Text(readonly=True, copy=False)
     google_configured = fields.Boolean(compute='_compute_google_configured')
 
+    @api.model
+    def _records_free_fields(self):
+        """L'état de la copie externe se tient à jour même sous gel juridique
+        (``aite_ecm_records`` peut ne pas être installé)."""
+        inherited = getattr(super(), '_records_free_fields', None)
+        base = inherited() if inherited else set()
+        return base | {'gdrive_file_id', 'gdrive_mimetype', 'gdrive_url',
+                       'gdrive_modified', 'gdrive_user_id',
+                       'gdrive_sync_date', 'gdrive_error'}
+
     def _compute_google_configured(self):
         configured = bool(self.env['res.users']._google_oauth_config()[0])
         for doc in self:
@@ -185,7 +195,9 @@ class AiteEcmDocument(models.Model):
         return {'type': 'ir.actions.act_url', 'url': url, 'target': 'new'}
 
     def _gdrive_pull(self, client=None, force=False):
-        """Rapatrie la copie Google en nouvelle version si elle a changé."""
+        """Rapatrie la copie Google en nouvelle version si elle a changé.
+
+        ``None`` : elle a changé, mais le document ne peut pas la recevoir."""
         self.ensure_one()
         if not self.gdrive_file_id:
             return False
@@ -211,7 +223,12 @@ class AiteEcmDocument(models.Model):
         if self.is_locked:
             self.sudo().write({'gdrive_error': _(
                 "Modifié sur Google mais le document est finalisé/archivé.")})
-            return False
+            return None
+        if self._frozen_by_hold():
+            self.sudo().write({'gdrive_error': _(
+                "Modifié sur Google mais le document est sous gel "
+                "juridique.")})
+            return None
         base = (latest.file_name or self.name).rsplit('.', 1)[0] \
             if latest else self.name
         filename = "%s.%s" % (base, ext or latest.file_extension or 'bin')
@@ -241,7 +258,12 @@ class AiteEcmDocument(models.Model):
         for doc in self.filtered('gdrive_file_id'):
             client = doc._gdrive_client(doc.gdrive_user_id or self.env.user)
             try:
-                doc._gdrive_pull(client=client)
+                if doc._gdrive_pull(client=client) is None:
+                    raise UserError(_(
+                        "« %s » est finalisé, archivé ou sous gel juridique : "
+                        "les modifications faites dans Google ne peuvent pas "
+                        "être importées. La copie Google est conservée.",
+                        doc.name))
                 if client:
                     client.delete(doc.gdrive_file_id)
             except GoogleDriveError as exc:

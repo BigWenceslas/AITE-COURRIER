@@ -19,6 +19,22 @@ class AiteEcmDocument(models.Model):
             return self._nc_params()['sync_confidential']
         return True
 
+    @api.model
+    def _records_free_fields(self):
+        """L'état de la copie externe se tient à jour même sous gel juridique
+        (``aite_ecm_records`` peut ne pas être installé)."""
+        inherited = getattr(super(), '_records_free_fields', None)
+        base = inherited() if inherited else set()
+        return base | {'nc_path', 'nc_file_id', 'nc_etag', 'nc_sync_state',
+                       'nc_sync_date', 'nc_error', 'nc_share_url',
+                       'nc_share_id'}
+
+    def _nc_can_pull(self):
+        allowed, reason = super()._nc_can_pull()
+        if allowed and self._frozen_by_hold():
+            return False, _("document sous gel juridique dans Odoo")
+        return allowed, reason
+
     def _nc_target_dir(self):
         self.ensure_one()
         if self.folder_id:

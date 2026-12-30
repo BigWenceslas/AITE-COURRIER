@@ -154,3 +154,25 @@ class TestNextcloudCourrier(TransactionCase):
         piece.add_version("hors.pdf", base64.b64encode(PDF1))
         self.assertNotIn(('upload', piece.nc_path or ''), self.fake.calls)
         self.assertIn(piece.nc_sync_state, (False, 'none', ''))
+
+    def test_09_legal_hold(self):
+        """Pièce gelée modifiée dans Nextcloud : conflit, puis reprise à la
+        levée."""
+        piece = self._piece()
+        if 'aite.ecm.legal.hold' not in self.env \
+                or 'ecm_document_id' not in piece._fields:
+            self.skipTest("gel juridique non installé")
+        piece.add_version("offre.pdf", base64.b64encode(PDF1))
+        hold = self.env['aite.ecm.legal.hold'].create({
+            'name': "Litige", 'document_ids': [
+                (6, 0, piece.sudo().ecm_document_id.ids)]})
+        hold.action_activate()
+        self.fake.modify(piece.nc_path, PDF2)
+        piece._nc_try_pull(self.fake)
+        self.assertEqual((piece.nc_sync_state, piece.version_count),
+                         ('conflict', 1))
+        hold.lift_reason = "Clos"
+        hold.action_lift()
+        piece._nc_try_pull(self.fake)
+        self.assertEqual((piece.nc_sync_state, piece.version_count),
+                         ('synced', 2))

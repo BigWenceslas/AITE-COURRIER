@@ -84,6 +84,24 @@ class AiteCourrierDocument(models.Model):
     # ------------------------------------------------------------------ #
     # Synchronisation
     # ------------------------------------------------------------------ #
+    @api.model
+    def _ecm_held(self, ecm):
+        """Double sous gel juridique : ses informations ne bougent plus
+        (``aite_ecm_records`` peut ne pas être installé)."""
+        return bool(hasattr(ecm, '_held_now') and ecm._held_now())
+
+    def _ecm_raise_level(self, ecm):
+        """Un courrier devenu confidentiel ferme aussi son double gelé : le
+        gel protège la preuve, il ne la laisse pas ouverte. Jamais l'inverse."""
+        self.ensure_one()
+        level = self.courrier_id.confidentiality_id
+        rank = {'CONF': 1, 'SEC': 2}
+        if rank.get(level.code, 0) > rank.get(ecm.confidentiality_code, 0):
+            ecm.with_context(records_bypass=SYSTEM_CALL,
+                             ecm_from_courrier=True,
+                             documents_skip_sync=True).write(
+                                 {'confidentiality_id': level.id})
+
     def _ecm_sync(self):
         """Crée ou met à jour le jumeau ECM, versions comprises."""
         # Sans les ``default_*`` du contexte : ils viennent de l'utilisateur
@@ -96,15 +114,24 @@ class AiteCourrierDocument(models.Model):
                 continue
             ecm = piece.ecm_document_id
             vals = piece._ecm_values()
+            Mirror = Version
             if not ecm:
                 ecm = Document.with_context(ecm_from_courrier=True).create(vals)
                 piece.sudo().write({'ecm_document_id': ecm.id})
-            else:
+                # Premier versement : tout l'historique de la pièce, même si
+                # le dossier d'arrivée est sous gel juridique.
+                Mirror = Version.with_context(records_bypass=SYSTEM_CALL)
+            elif not self._ecm_held(ecm):
                 # Réouverture d'abord : un document archivé a ses champs figés.
                 if self.env.context.get('ecm_reopen') is SYSTEM_CALL:
                     piece._ecm_align_state(reopen=True)
                 ecm.with_context(ecm_from_courrier=True,
                                  documents_skip_sync=True).write(vals)
+            else:
+                piece.sudo()._ecm_raise_level(ecm.sudo())
+                if ecm.sudo()._frozen_by_hold():
+                    # Versions manquantes : rattrapées à la levée.
+                    continue
             # versions manquantes : même pièce jointe, pas de copie du fichier
             known = set(ecm.version_ids.mapped('attachment_id').ids)
             for version in piece.version_ids.sorted('id'):
@@ -115,7 +142,7 @@ class AiteCourrierDocument(models.Model):
                 label = version.version
                 if label in ecm.version_ids.mapped('version'):
                     label = ecm._next_version_label()
-                mirror = Version.create({
+                mirror = Mirror.create({
                     'document_id': ecm.id,
                     'version': label,
                     'attachment_id': version.attachment_id.id,
@@ -148,7 +175,8 @@ class AiteCourrierDocument(models.Model):
         target = 'archived' if self.courrier_id.state == 'ar' else (
             'final' if self.state in ('final', 'archived') else 'draft')
         lowered = rank.index(target) < rank.index(ecm.state)
-        if ecm.state != target and ecm.version_ids and lowered == reopen:
+        if ecm.state != target and ecm.version_ids and lowered == reopen \
+                and not self._ecm_held(ecm):
             ecm.with_context(ecm_from_courrier=True).write(
                 ecm._state_vals(target))
 
@@ -182,6 +210,10 @@ class AiteCourrierDocument(models.Model):
 
     def add_version(self, filename, datas):
         for piece in self:
+            if piece.sudo().ecm_document_id._frozen_by_hold():
+                raise UserError(_(
+                    "Gel juridique actif : la pièce « %s » ne reçoit plus de "
+                    "version.", piece.name))
             if not self.env.su and piece.sudo().ecm_document_id.is_locked:
                 raise AccessError(_(
                     "Le document « %s » est finalisé ou archivé dans l'ECM : "
@@ -195,12 +227,11 @@ class AiteCourrierDocument(models.Model):
         verrou et le gel juridique de ce dernier comptent aussi."""
         super()._check_unlink_locked()
         mirrors = self.sudo().ecm_document_id
-        held = mirrors._held_now() if hasattr(mirrors, '_held_now') \
-            else mirrors.browse()
-        if held:
-            raise UserError(_(
-                "Gel juridique actif : la pièce « %s » ne peut pas être "
-                "supprimée.", held[0].name))
+        for ecm in mirrors:
+            if self._ecm_held(ecm):
+                raise UserError(_(
+                    "Gel juridique actif : la pièce « %s » ne peut pas être "
+                    "supprimée.", ecm.name))
         locked = mirrors.filtered('is_locked')
         if locked and not self._can_override_lock():
             raise AccessError(_(
@@ -219,7 +250,7 @@ class AiteCourrierDocument(models.Model):
             self.env['aite.ecm.document.version'].sudo().search([
                 ('document_id', 'in', mirrors.ids),
                 ('attachment_id', 'in', shared.ids),
-            ]).with_context(force_unlink=True,
+            ]).with_context(force_unlink=SYSTEM_CALL,
                             ecm_from_courrier=True).unlink()
         res = super().unlink()
         for ecm in mirrors:
@@ -323,3 +354,15 @@ class AiteEcmDocument(models.Model):
         self.ensure_one()
         return {'type': 'ir.actions.act_window', 'res_model': 'aite.courrier',
                 'res_id': self.res_id, 'view_mode': 'form'}
+
+
+class AiteEcmDocument(models.Model):
+    _inherit = 'aite.ecm.document'
+
+    def _hold_released(self):
+        """Le double rattrape ce qui a changé côté courrier pendant le gel."""
+        res = super()._hold_released()
+        if self:
+            self.env['aite.courrier.document'].sudo().search(
+                [('ecm_document_id', 'in', self.ids)])._ecm_try_sync()
+        return res

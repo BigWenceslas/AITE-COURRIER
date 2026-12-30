@@ -19,6 +19,9 @@ from dateutil.relativedelta import relativedelta
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
+from odoo.addons.aite_courrier_base.models.aite_system_fields_mixin import (
+    SYSTEM_CALL)
+
 _logger = logging.getLogger(__name__)
 
 TRIGGERS = [
@@ -144,11 +147,16 @@ class AiteEcmRetentionRule(models.Model):
 
 class AiteEcmLegalHold(models.Model):
     """Gel juridique : tant qu'il est actif, aucun document visé ne peut être
-    détruit, ni mis à la corbeille, ni modifié."""
+    détruit, ni mis à la corbeille, ni modifié.
+
+    Il se pose et se lève par ses deux actions, réservées aux managers : elles
+    datent, exigent un motif et tracent. Le périmètre d'un gel actif ne change
+    que par un manager, et la trace en est gardée."""
 
     _name = 'aite.ecm.legal.hold'
     _description = "Gel juridique"
-    _inherit = ['mail.thread', 'aite.chatter.mixin']
+    _inherit = ['aite.system.fields.mixin', 'mail.thread',
+                'aite.chatter.mixin']
     _order = 'id desc'
 
     name = fields.Char(string="Objet", required=True, tracking=True)
@@ -156,7 +164,7 @@ class AiteEcmLegalHold(models.Model):
     state = fields.Selection(
         selection=[('draft', "Brouillon"), ('active', "Actif"),
                    ('lifted', "Levé")],
-        default='draft', required=True, tracking=True)
+        default='draft', required=True, tracking=True, copy=False)
     requested_by = fields.Char(string="À la demande de", tracking=True)
     responsible_id = fields.Many2one(
         comodel_name='res.users', string="Responsable", tracking=True,
@@ -164,7 +172,8 @@ class AiteEcmLegalHold(models.Model):
     date_start = fields.Date(string="Posé le", readonly=True, copy=False)
     date_end = fields.Date(string="Levé le", readonly=True, copy=False)
     reason = fields.Text(string="Motif", tracking=True)
-    lift_reason = fields.Text(string="Motif de la levée", readonly=True)
+    lift_reason = fields.Text(string="Motif de la levée", readonly=True,
+                              copy=False)
     document_ids = fields.Many2many(
         comodel_name='aite.ecm.document',
         relation='aite_ecm_legal_hold_document_rel',
@@ -174,10 +183,16 @@ class AiteEcmLegalHold(models.Model):
         help="Tous les documents de ces dossiers et de leurs sous-dossiers.")
     document_count = fields.Integer(compute='_compute_document_count')
 
+    @api.model
+    def _system_fields(self):
+        return super()._system_fields() | {'state', 'date_start', 'date_end'}
+
     @api.depends('document_ids', 'folder_ids')
     def _compute_document_count(self):
         for hold in self:
-            hold.document_count = len(hold._all_documents())
+            # Corbeille comprise : le gel la couvre aussi.
+            hold.document_count = len(
+                hold.with_context(active_test=False)._all_documents())
 
     def _all_documents(self):
         self.ensure_one()
@@ -187,20 +202,75 @@ class AiteEcmLegalHold(models.Model):
                 [('folder_id', 'child_of', self.folder_ids.ids)])
         return docs
 
+    def _covered_documents(self):
+        """Tous les documents couverts, corbeille comprise et quels que soient
+        les droits de l'utilisateur : la purge n'épargne que ceux qui portent
+        le marqueur."""
+        return self.sudo().with_context(active_test=False)._all_documents()
+
     def _is_manager(self):
         return self.env.user._is_superuser() or self.env.user.has_group(
             'aite_courrier_base.group_manager') or self.env.user.has_group(
             'aite_courrier_base.group_admin')
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        holds = super().create(vals_list)
+        if not (self.env.su or self._is_manager()) \
+                and any(hold.lift_reason for hold in holds):
+            raise AccessError(_(
+                "Seul un manager renseigne le motif de la levée."))
+        return holds
+
+    def write(self, vals):
+        if not self.env.su:
+            if 'lift_reason' in vals and not self._is_manager():
+                raise AccessError(_(
+                    "Seul un manager renseigne le motif de la levée."))
+            if {'lift_reason', 'document_ids', 'folder_ids'} & set(vals) \
+                    and self.filtered(lambda h: h.state == 'lifted'):
+                raise UserError(_(
+                    "Un gel levé garde son périmètre et son motif."))
+        scoped = self.filtered(lambda h: h.state != 'draft') \
+            if {'document_ids', 'folder_ids'} & set(vals) else self.browse()
+        if scoped and not (self.env.su or self._is_manager()):
+            raise AccessError(_(
+                "Seul un manager change le périmètre d'un gel déjà posé."))
+        active = scoped.filtered(lambda h: h.state == 'active')
+        before = {hold: hold._covered_documents() for hold in active}
+        res = super().write(vals)
+        # Périmètre relu en base : il est aussi en mémoire sans la corbeille.
+        active.invalidate_recordset(['document_ids', 'folder_ids'])
+        for hold in active:
+            after = hold._covered_documents()
+            removed, added = before[hold] - after, after - before[hold]
+            (removed | added)._retention_recompute_ids()
+            for docs, label, kind in (
+                    (added, _("Gel juridique posé"), 'warn'),
+                    (removed, _("Retiré du gel juridique"), 'warn')):
+                for doc in docs:
+                    doc._audit(doc, label, kind, hold.name)
+            (removed - removed._held_now())._hold_released()
+        return res
+
+    def unlink(self):
+        if not self.env.su and self.filtered(lambda h: h.state == 'active'):
+            raise UserError(_(
+                "Un gel actif ne se supprime pas : levez-le d'abord."))
+        return super().unlink()
+
     def action_activate(self):
         for hold in self:
             if not hold._is_manager():
                 raise AccessError(_("Seul un manager peut poser un gel."))
-            if not hold._all_documents():
+            if hold.state != 'draft':
+                raise UserError(_("Seul un gel en brouillon se pose."))
+            docs = hold._covered_documents()
+            if not docs:
                 raise UserError(_("Aucun document visé par ce gel."))
-            hold.write({'state': 'active',
-                        'date_start': fields.Date.context_today(self)})
-            docs = hold._all_documents()
+            hold._write_system({
+                'state': 'active',
+                'date_start': fields.Date.context_today(self)})
             docs._retention_recompute_ids()
             hold.message_post(body=_("Gel posé sur %d document(s).") % len(docs))
             for doc in docs:
@@ -211,22 +281,28 @@ class AiteEcmLegalHold(models.Model):
         for hold in self:
             if not hold._is_manager():
                 raise AccessError(_("Seul un manager peut lever un gel."))
-            if not hold.lift_reason:
+            if hold.state != 'active':
+                raise UserError(_("Ce gel n'est pas actif."))
+            if not (hold.lift_reason or '').strip():
                 raise UserError(_("Indiquez le motif de la levée."))
-            docs = hold._all_documents()
-            hold.write({'state': 'lifted',
-                        'date_end': fields.Date.context_today(self)})
+            docs = hold._covered_documents()
+            hold._write_system({
+                'state': 'lifted',
+                'date_end': fields.Date.context_today(self)})
             docs._retention_recompute_ids()
             hold.message_post(body=_("Gel levé : %s") % hold.lift_reason)
             for doc in docs:
                 doc._audit(doc, _("Gel juridique levé"), 'ok', hold.lift_reason)
+            (docs - docs._held_now())._hold_released()
         return True
 
     def action_view_documents(self):
         self.ensure_one()
         action = self.env['ir.actions.actions']._for_xml_id(
             'aite_ecm_document.action_aite_ecm_document')
-        action['domain'] = [('id', 'in', self._all_documents().ids)]
+        action['domain'] = [('id', 'in', self.with_context(
+            active_test=False)._all_documents().ids)]
+        action['context'] = {'active_test': False}
         return action
 
 
@@ -342,7 +418,7 @@ class AiteEcmDisposition(models.Model):
                            'warn', line.retention_rule or '')
                 line.write({'destroyed': True,
                             'sha256': doc.latest_version_id.sha256 or ''})
-                doc.sudo().with_context(disposition=True).unlink()
+                doc.sudo().with_context(disposition=SYSTEM_CALL).unlink()
             slip.write({'state': 'done',
                         'executed_date': fields.Datetime.now()})
             slip._create_certificate()

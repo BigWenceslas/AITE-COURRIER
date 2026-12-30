@@ -3,7 +3,7 @@
     'name': 'AITE ECM - Connecteur Nextcloud (pièces de courrier)',
     'summary': "Étend le connecteur Nextcloud aux pièces de courrier "
                "(arborescence Courrier/<année>/<référence>).",
-    'version': '18.0.2.0.0',
+    'version': '18.0.2.0.1',
     'category': 'AITE/ECM',
     'author': 'AITE Consulting',
     'website': 'https://www.aite-consulting.com',

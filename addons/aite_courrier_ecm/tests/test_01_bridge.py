@@ -261,3 +261,56 @@ class TestBridgeRights(TransactionCase):
         ecm.action_mark_final()
         ecm.add_version("piece_PDFA.pdf", PDF2)
         self.assertEqual((ecm.version_count, piece.version_count), (2, 1))
+
+    def test_27_legal_hold(self):
+        """Le gel du double fige la pièce ; un courrier classé dans un dossier
+        gelé garde son double complet."""
+        if 'aite.ecm.legal.hold' not in self.env:
+            self.skipTest("gel juridique non installé")
+        Hold = self.env['aite.ecm.legal.hold']
+        ecm = self.piece.sudo().ecm_document_id
+        Hold.create({'name': "Pièce",
+                     'document_ids': [(6, 0, ecm.ids)]}).action_activate()
+        for piece in (self.piece, self.piece.sudo(),
+                      self.piece.with_context(records_bypass=True)):
+            with self.assertRaises(UserError), self.cr.savepoint():
+                piece.add_version("demande_v2.pdf", PDF2)
+        self.assertEqual((ecm.version_count, self.piece.version_count), (1, 1))
+        Hold.create({'name': "Dossier", 'folder_ids': [
+            (6, 0, ecm.folder_id.ids)]}).action_activate()
+        second = self.env['aite.courrier.document'].create({
+            'name': "Arrivée après", 'courrier_id': self.piece.courrier_id.id})
+        second.add_version("apres.pdf", PDF1)
+        double = second.sudo().ecm_document_id
+        self.assertEqual(double.version_count, 1)
+        self.assertTrue(double.legal_hold_active)
+        with self.assertRaises(UserError), self.cr.savepoint():
+            second.add_version("apres_v2.pdf", PDF2)
+        with self.assertRaises(UserError), self.cr.savepoint():
+            self.piece.courrier_id.sudo().unlink()
+
+    def test_28_level_during_a_hold(self):
+        """Un courrier devenu secret ferme son double, même gelé ; le reste
+        est rattrapé à la levée."""
+        if 'aite.ecm.legal.hold' not in self.env:
+            self.skipTest("gel juridique non installé")
+        ecm = self.piece.sudo().ecm_document_id
+        courrier = self.piece.courrier_id.with_user(self.agent)
+        hold = self.env['aite.ecm.legal.hold'].create({
+            'name': "Pièce", 'document_ids': [(6, 0, ecm.ids)]})
+        hold.action_activate()
+        secret = self.conf
+        # Une version pas encore reflétée n'empêche pas de fermer le double.
+        late = self.piece.sudo().version_ids[:1].copy({'version': "v9", 'attachment_id': self.env[
+            'ir.attachment'].create({'name': "tard.pdf", 'datas': PDF2}).id})
+        courrier.write({'confidentiality_id': secret.id,
+                        'subject': "Objet revu"})
+        self.assertEqual(ecm.confidentiality_id, secret)
+        self.assertNotEqual(ecm.description, "Objet revu")
+        courrier.sudo().write({'confidentiality_id': self.internal.id})
+        self.assertEqual(ecm.confidentiality_id, secret)
+        hold.lift_reason = "Clos"
+        hold.action_lift()
+        self.assertEqual((ecm.confidentiality_id, ecm.description),
+                         (self.internal, "Objet revu"))
+        self.assertIn(late.attachment_id, ecm.version_ids.attachment_id)

@@ -32,7 +32,7 @@ renseignées, doublons, réponses liées, accès journalisés. Aléa
 externe ``aite_ecm_demo.*`` : **désinstaller le module supprime tout le jeu
 de données**. Voir ``README.md``.
 """,
-    'version': '18.0.2.0.2',
+    'version': '18.0.2.0.3',
     'category': 'AITE/ECM',
     'author': 'AITE Consulting',
     'website': 'https://www.aite-consulting.com',

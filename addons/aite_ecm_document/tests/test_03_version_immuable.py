@@ -10,6 +10,9 @@ from odoo import Command
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import TransactionCase, tagged
 
+from odoo.addons.aite_courrier_base.models.aite_system_fields_mixin import (
+    SYSTEM_CALL)
+
 PDF = base64.b64encode(b"%PDF-1.4\n%immuable v1\n%%EOF\n")
 PDF2 = base64.b64encode(b"%PDF-1.4\n%immuable v2\n%%EOF\n")
 
@@ -169,7 +172,7 @@ class TestEcmVersionImmuable(TransactionCase):
     def test_23_document_deletion_takes_versions_along(self):
         att = self.v_secret.sudo().attachment_id
         self.secret.sudo().with_context(
-            force_unlink=True, disposition=True).unlink()
+            force_unlink=SYSTEM_CALL, disposition=SYSTEM_CALL).unlink()
         self.assertFalse(self.v_secret.sudo().exists())
         self.assertFalse(att.exists())
 

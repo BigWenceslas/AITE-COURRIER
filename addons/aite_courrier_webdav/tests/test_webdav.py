@@ -170,3 +170,16 @@ class TestWebdav(TransactionCase):
         with self.assertRaises(WebdavLocked):
             self.Service.delete_resource('%s/Rapport.pdf' % self.reference)
         self.assertTrue(self.document.exists())
+
+    def test_put_under_legal_hold_is_locked(self):
+        if 'aite.ecm.legal.hold' not in self.env \
+                or 'ecm_document_id' not in self.document._fields:
+            self.skipTest("gel juridique non installé")
+        self.env['aite.ecm.legal.hold'].create({
+            'name': "Contentieux réseau", 'document_ids': [
+                (6, 0, self.document.ecm_document_id.ids)]}).action_activate()
+        before = self.document.version_count
+        with self.assertRaises(WebdavLocked):
+            self.Service.put_file('%s/Rapport.pdf' % self.reference,
+                                  b"%PDF-1.4\n%gel\n%%EOF\n")
+        self.assertEqual(self.document.version_count, before)
