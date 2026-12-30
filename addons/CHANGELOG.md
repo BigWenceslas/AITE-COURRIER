@@ -1,5 +1,31 @@
 # Changelog — AITE Courrier / AITE ECM
 
+## 18.0.2.1.23 — Les journaux suivent les droits de ce qu'ils racontent
+
+Lot « confidentialité », sixième volet (S-09). Les historiques de circuit et
+le journal de preuve n'avaient aucune règle de lecture.
+
+- **fix(ecm_workflow)** : les étapes, intervenants et commentaires d'un circuit
+  ne se lisent que si l'on peut ouvrir le document ou le dossier concerné.
+- **fix(courrier_core)** : l'historique des étapes suit les droits du courrier.
+  Seul le moteur de circuit l'écrit : un agent ne peut plus le modifier.
+- **fix(ecm_sae)** : un sceau suit les droits de son document, société
+  comprise. Quand le document est éliminé, ses sceaux restent lisibles par tous
+  s'il était ouvert à tous, par les managers sinon.
+- **fix(ecm_sae)** : le contrôle d'intégrité signale toute anomalie, mais ne
+  donne la référence d'un document qu'à qui peut l'ouvrir.
+- **fix(ecm_workflow, courrier_validation, courrier_reponse, ecm_sae)** : un
+  assistant ouvert (action de circuit, réponse, export d'archives) n'est
+  lisible que par son auteur. Il gardait le commentaire, le texte ou le paquet
+  jusqu'à son nettoyage automatique.
+
+**Ce qui change** : les rôles Archives et Audit ne lisent plus la totalité du
+journal de preuve ; les managers et les administrateurs, si. L'historique du
+circuit d'un document ou d'un dossier détruit ne se lit plus à l'écran. À la
+mise à niveau, les sceaux de documents déjà éliminés sont tous réservés aux
+managers, faute de savoir qui pouvait lire ces documents ni à quelle société
+ils appartenaient.
+
 ## 18.0.2.1.22 — Un gel juridique tient jusqu'à sa levée
 
 Lot « confidentialité », cinquième volet (E-05). Le gel se contournait par

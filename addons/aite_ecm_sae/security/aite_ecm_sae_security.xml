@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="0">
+        <!-- Le journal de preuve cite des références et des noms de fichiers :
+             un sceau suit les droits de son document. Une fois le document
+             éliminé, il reste lisible s'il n'était pas réservé. -->
+        <record id="rule_ecm_seal_user" model="ir.rule">
+            <field name="name">Sceau : suit le document</field>
+            <field name="model_id" ref="model_aite_ecm_seal"/>
+            <field name="groups" eval="[(6, 0, [
+                ref('aite_courrier_base.group_agent'),
+                ref('aite_courrier_base.group_assistant'),
+                ref('aite_courrier_base.group_compta'),
+                ref('aite_courrier_base.group_signer'),
+                ref('aite_courrier_base.group_archive'),
+                ref('aite_courrier_base.group_audit')])]"/>
+            <field name="domain_force">['|',
+                '&amp;', ('document_id', '=', False), ('restricted', '=', False),
+                '&amp;', ('document_id', '!=', False),
+                '|', '|',
+                ('document_id.shared_user_ids', 'in', [user.id]),
+                ('document_id.editor_user_ids', 'in', [user.id]),
+                '&amp;',
+                '|', ('document_id.folder_id', '=', False),
+                '|', '&amp;', ('document_id.folder_id.effective_read_group_ids', '=', False),
+                           ('document_id.folder_id.effective_read_user_ids', '=', False),
+                     '|', ('document_id.folder_id.effective_read_group_ids', 'in', user.groups_id.ids),
+                          ('document_id.folder_id.effective_read_user_ids', 'in', [user.id]),
+                '|', ('document_id.confidentiality_code', 'not in', ['CONF', 'SEC']),
+                '|', ('document_id.owner_id', '=', user.id),
+                     ('document_id.create_uid', '=', user.id)]</field>
+        </record>
+
+        <record id="rule_ecm_seal_manager" model="ir.rule">
+            <field name="name">Sceau : manager / administrateur</field>
+            <field name="model_id" ref="model_aite_ecm_seal"/>
+            <field name="groups" eval="[(6, 0, [
+                ref('aite_courrier_base.group_manager'),
+                ref('aite_courrier_base.group_admin')])]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+        </record>
+
+        <record id="rule_ecm_seal_company" model="ir.rule">
+            <field name="name">Sceau : multi-société</field>
+            <field name="model_id" ref="model_aite_ecm_seal"/>
+            <field name="global" eval="True"/>
+            <field name="domain_force">['&amp;',
+                '|', ('document_id', '=', False),
+                '|', ('document_id.company_id', '=', False),
+                     ('document_id.company_id', 'in', company_ids),
+                '|', ('company_id', '=', False),
+                     ('company_id', 'in', company_ids)]</field>
+        </record>
+
+        <!-- Le paquet contient les fichiers et leurs sceaux : il n'appartient qu'à
+             la personne qui l'a produit, avec ses droits. -->
+        <record id="rule_ecm_seda_export_own" model="ir.rule">
+            <field name="name">Export SEDA : son auteur seulement</field>
+            <field name="model_id" ref="model_aite_ecm_seda_export"/>
+            <field name="global" eval="True"/>
+            <field name="domain_force">[('create_uid', '=', user.id)]</field>
+        </record>
+    </data>
+</odoo>

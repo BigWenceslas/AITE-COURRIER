@@ -30,7 +30,7 @@ brique de plateforme :
 Le courrier conserve son runtime v1 (même modèle de circuits, mêmes
 habilitations) ; sa migration vers le mixin est planifiée en v2.1.
 """,
-    'version': '18.0.2.0.2',
+    'version': '18.0.2.0.3',
     'category': 'AITE/ECM',
     'author': 'AITE Consulting',
     'website': 'https://www.aite-consulting.com',
@@ -43,6 +43,7 @@ habilitations) ; sa migration vers le mixin est planifiée en v2.1.
     ],
     'data': [
         'security/ir.model.access.csv',
+        'security/aite_ecm_workflow_security.xml',
         'views/aite_workflow_views.xml',
         'views/aite_ecm_document_views.xml',
         'wizard/aite_workflow_action_wizard_views.xml',

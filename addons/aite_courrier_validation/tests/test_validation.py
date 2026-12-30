@@ -233,3 +233,28 @@ class TestValidation(TransactionCase):
             self._ref('aite_courrier_workflow.trans_entr_2_1'), comment="Motif")
         self.assertEqual(courrier.current_step_id,
                          self._ref('aite_courrier_workflow.step_entr_1'))
+
+    # --- TC-16 : l'assistant n'appartient qu'à son auteur ---
+    def test_tc16_action_wizard_belongs_to_its_author(self):
+        """Le commentaire reste dans l'assistant : personne d'autre ne le lit."""
+        base = 'aite_courrier_base.group_'
+        author = self._make_user('wiz_auteur', [base + 'agent'])
+        other = self._make_user('wiz_autre', [base + 'agent'])
+        courrier = self.Courrier.with_user(author).create({
+            'subject': "Courrier confidentiel",
+            'type_id': self._ref('aite_courrier_base.type_entr').id,
+            'confidentiality_id': self._ref(
+                'aite_courrier_base.confidentiality_confidential').id})
+        courrier.action_launch_circuit()
+        wizard = self.env['aite.courrier.action.wizard'].with_user(
+            author).create({
+                'courrier_id': courrier.id, 'comment': "Motif",
+                'transition_id': self._ref(
+                    'aite_courrier_workflow.trans_entr_1_2').id})
+        self.env.flush_all()
+        self.env.invalidate_all()
+        theirs = wizard.with_user(other)
+        self.assertFalse(theirs.search([('id', '=', wizard.id)]))
+        with self.assertRaises(AccessError):
+            theirs.read(['comment'])
+        self.assertEqual(wizard.comment, "Motif")

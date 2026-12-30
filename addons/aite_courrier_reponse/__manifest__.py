@@ -31,7 +31,7 @@ Fonctionnement
 3 modèles livrés : réponse standard, demande de pièces complémentaires,
 notification de clôture.
 """,
-    'version': '18.0.1.0.1',
+    'version': '18.0.1.0.2',
     'category': 'AITE/Courrier',
     'author': 'AITE Consulting',
     'website': 'https://www.aite-consulting.com',
@@ -43,6 +43,7 @@ notification de clôture.
     ],
     'data': [
         'security/ir.model.access.csv',
+        'security/aite_courrier_reponse_security.xml',
         'report/report_reponse_templates.xml',
         'views/aite_courrier_reponse_template_views.xml',
         'views/aite_courrier_views.xml',

@@ -24,3 +24,4 @@
 | T13-T14 Classement | Personne nommée désactivée → toujours fermé ; pas de sous-dossier ajouté à une branche réservée |
 | T15 Étape sans destinataire | Le circuit se lance et le fil le signale |
 | T16-T17 Reclassement | Les documents des dossiers du personnel suivent leur type, archivés compris ; ceux qui restent ouverts sont signalés |
+| T18 Historique du circuit | Les commentaires du circuit d'un dossier du personnel ne se lisent que par les RH et les managers |

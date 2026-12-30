@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
+from collections import defaultdict
+
 from odoo import _, api, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import AccessError, ValidationError
+from odoo.osv import expression
 
 
 class AiteWorkflowCircuit(models.Model):
@@ -93,3 +96,48 @@ class AiteWorkflowHistory(models.Model):
                 line.duration_hours = delta.total_seconds() / 3600.0
             else:
                 line.duration_hours = 0.0
+
+    # ------------------------------------------------------------------ #
+    # Droits : une ligne suit l'enregistrement dont elle raconte le circuit
+    # ------------------------------------------------------------------ #
+    # ``res_model`` / ``res_id`` désignent des modèles différents : une règle
+    # d'accès ne sait pas l'exprimer. Même principe que ``mail.activity``.
+    @api.model
+    def _readable_domain(self):
+        domains = []
+        for (name,) in self.sudo()._read_group([], ['res_model']):
+            if name not in self.env:
+                continue
+            Model = self.env[name].with_context(active_test=False)
+            if Model.has_access('read'):
+                domains.append([('res_model', '=', name),
+                                ('res_id', 'in', Model._search([]))])
+        return expression.OR(domains) if domains else expression.FALSE_DOMAIN
+
+    @api.model
+    def _search(self, domain, offset=0, limit=None, order=None):
+        if not self.env.su:
+            domain = expression.AND([domain, self._readable_domain()])
+        return super()._search(domain, offset, limit, order)
+
+    def _check_access(self, operation):
+        result = super()._check_access(operation)
+        if not self or self.env.su:
+            return result
+        checked = self - result[0] if result else self
+        ids_by_model = defaultdict(set)
+        for line in checked.sudo():
+            ids_by_model[line.res_model].add(line.res_id)
+        readable = {
+            name: set(self.env[name].browse(ids).exists()
+                      ._filtered_access('read').ids)
+            for name, ids in ids_by_model.items() if name in self.env}
+        closed = checked.sudo().filtered(
+            lambda l: l.res_id not in readable.get(l.res_model, ()))
+        if not closed:
+            return result
+        forbidden = self.browse(
+            (result[0].ids if result else []) + closed.ids)
+        return forbidden, lambda: AccessError(_(
+            "L'historique d'un circuit ne se lit que si l'on peut ouvrir le "
+            "document ou le dossier concerné."))

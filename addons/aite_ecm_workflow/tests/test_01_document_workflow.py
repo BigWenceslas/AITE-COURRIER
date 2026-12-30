@@ -4,6 +4,9 @@ import base64
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import TransactionCase, tagged
 
+from odoo.addons.aite_courrier_base.models.aite_system_fields_mixin import (
+    SYSTEM_CALL)
+
 PDF = base64.b64encode(b"%PDF-1.4\n%AITE wf\n%%EOF\n")
 
 
@@ -76,3 +79,64 @@ class TestDocumentWorkflow(TransactionCase):
         doc.with_user(self.manager).action_wf_reject("Hors périmètre")
         self.assertEqual(doc.wf_status, 'rejected')
         self.assertEqual(doc.state, 'draft')
+
+    def test_20_history_follows_the_document(self):
+        """Étapes et commentaires ne se lisent qu'avec le document (S-09)."""
+        other = self.env['res.users'].with_context(
+            no_reset_password=True).create({
+                'name': "Autre WF", 'login': "wf_autre",
+                'email': "wf_autre@aite.test", 'groups_id': [(6, 0, [
+                    self.env.ref('aite_courrier_base.group_agent').id])]})
+        secret, common = self._doc(), self._doc()
+        for doc in (secret, common):
+            doc.add_version("procedure.pdf", PDF)
+            doc.action_wf_launch()
+            doc.wf_do_transition(self.env.ref(
+                'aite_ecm_workflow.trans_ecm_proc_transmettre'), "Motif")
+        secret.with_user(self.manager).confidentiality_id = self.env.ref(
+            'aite_courrier_base.confidentiality_confidential')
+        self.env.flush_all()
+        self.env.invalidate_all()
+        History = self.env['aite.workflow.history']
+        domain = [('res_model', '=', 'aite.ecm.document'),
+                  ('res_id', 'in', (secret | common).ids)]
+        lines = History.search(domain)
+        closed = lines.filtered(lambda l: l.res_id == secret.id)
+        self.assertTrue(closed and closed < lines)
+        mine = History.with_user(other)
+        self.assertEqual(mine.search(domain), lines - closed)
+        self.assertEqual(mine.search_count(domain), len(lines - closed))
+        self.assertEqual(
+            [count for _id, count in mine._read_group(
+                domain, ['res_id'], ['__count'])], [len(lines - closed)])
+        with self.assertRaises(AccessError):
+            closed.with_user(other).read(['comment'])
+        with self.assertRaises(AccessError):
+            lines.with_user(other).read(['comment'])
+        (lines - closed).with_user(other).read(['comment'])
+        self.assertEqual(common.with_user(other).wf_history_ids, lines - closed)
+        for user in (self.agent, self.manager):
+            self.assertEqual(History.with_user(user).search(domain), lines)
+            self.assertEqual(secret.with_user(user).wf_history_ids, closed)
+        # Corbeille : lisible comme le document. Détruit : plus personne.
+        common.action_trash()
+        self.assertEqual(mine.search(domain), lines - closed)
+        common.with_user(self.manager).sudo().with_context(
+            disposition=SYSTEM_CALL).unlink()
+        self.env.flush_all()
+        self.assertFalse(mine.search(domain))
+        with self.assertRaises(AccessError):
+            (lines - closed).with_user(other).read(['comment'])
+
+    def test_21_action_wizard_belongs_to_its_author(self):
+        doc = self._doc()
+        wizard = self.env['aite.workflow.action.wizard'].with_user(
+            self.manager).create({'res_model': doc._name, 'res_id': doc.id,
+                                  'comment': "Motif"})
+        self.env.flush_all()
+        self.env.invalidate_all()
+        theirs = wizard.with_user(self.agent)
+        self.assertFalse(theirs.search([('id', '=', wizard.id)]))
+        with self.assertRaises(AccessError):
+            theirs.read(['comment'])
+        self.assertEqual(wizard.comment, "Motif")

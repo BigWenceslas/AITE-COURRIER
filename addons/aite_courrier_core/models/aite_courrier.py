@@ -390,7 +390,7 @@ class AiteCourrier(models.Model):
                 'current_step_id': initial_step.id,
                 'state': 'nw',
             })
-            self.env['aite.courrier.step.history'].create({
+            self.env['aite.courrier.step.history'].sudo().create({
                 'courrier_id': courrier.id,
                 'step_id': initial_step.id,
                 'entered_date': fields.Datetime.now(),
@@ -554,7 +554,8 @@ class AiteCourrier(models.Model):
         self.ensure_one()
         user = user or self.env.user
         now = fields.Datetime.now()
-        open_history = self.step_history_ids.filtered(
+        # ``sudo`` : l'historique n'est écrit que par le moteur de circuit.
+        open_history = self.sudo().step_history_ids.filtered(
             lambda h: h.step_id == self.current_step_id and not h.left_date)[:1]
         if open_history:
             open_history.write({
@@ -576,7 +577,7 @@ class AiteCourrier(models.Model):
         # et la transition appartiennent à l'étape *quittée* (action effectuée),
         # renseignés ci-dessus sur ``open_history``. Les y dupliquer ici les
         # ferait écraser au passage suivant et brouillerait l'historique.
-        self.env['aite.courrier.step.history'].create({
+        self.env['aite.courrier.step.history'].sudo().create({
             'courrier_id': self.id,
             'step_id': step.id,
             'entered_date': now,

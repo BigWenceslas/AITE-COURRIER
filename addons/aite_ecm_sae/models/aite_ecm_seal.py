@@ -73,6 +73,15 @@ class AiteEcmSeal(models.Model):
                               required=True)
     detail = fields.Char(string="Détail")
     payload = fields.Text(string="Données scellées", readonly=True)
+    # Posés à la destruction du document, hors des données scellées : le lien
+    # se détache et ne dit plus qui pouvait le lire.
+    restricted = fields.Boolean(
+        string="Document réservé", readonly=True,
+        help="Le document éliminé n'était pas ouvert à tous : ses sceaux ne "
+             "sont lisibles que des managers.")
+    company_id = fields.Many2one(
+        comodel_name='res.company', string="Société du document éliminé",
+        readonly=True)
 
     # ------------------------------------------------------------------ #
     # Immuabilité
@@ -86,6 +95,12 @@ class AiteEcmSeal(models.Model):
         raise UserError(_(
             "Le journal de preuve est inaltérable : un sceau ne se supprime "
             "pas."))
+
+    def _keep_access_of(self, document):
+        """Retient qui pouvait lire le document, juste avant sa destruction.
+        Ne touche à aucune donnée scellée."""
+        return super().write({'restricted': document._is_restricted(),
+                              'company_id': document.company_id.id})
 
     # ------------------------------------------------------------------ #
     # Clé et horodatage
@@ -205,7 +220,18 @@ class AiteEcmSeal(models.Model):
                                      'reference': seal.document_reference,
                                      'problem': _("horodatage invalide")})
             previous_hash = seal.seal_hash
-        return problems
+        return self._hide_closed(problems, 'seal', self)
+
+    def _hide_closed(self, problems, key, model):
+        """Une anomalie se signale toujours ; la référence d'un document que
+        l'appelant ne peut pas ouvrir, elle, ne se donne pas."""
+        if self.env.su or not problems:
+            return problems
+        readable = set(model.with_context(active_test=False).search(
+            [('id', 'in', [p[key] for p in problems])]).ids)
+        return [p if p[key] in readable
+                else dict(p, reference=_("document réservé"))
+                for p in problems]
 
     @api.model
     def verify_documents(self, documents=None):
@@ -236,7 +262,8 @@ class AiteEcmSeal(models.Model):
                                      'reference': doc.reference,
                                      'version': version.version,
                                      'problem': _("contenu modifié hors ECM")})
-        return problems
+        return self._hide_closed(problems, 'document',
+                                 self.env['aite.ecm.document'])
 
     @api.model
     def _cron_verify(self):

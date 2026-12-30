@@ -435,6 +435,14 @@ class AiteEcmDocument(models.Model):
     # ================================================================== #
     # Versions
     # ================================================================== #
+    def _is_restricted(self):
+        """Document que tous les rôles ne pouvaient pas lire."""
+        self.ensure_one()
+        folder = self.sudo().folder_id
+        return bool(self.confidentiality_code in ('CONF', 'SEC')
+                    or folder.effective_read_group_ids
+                    or folder.effective_read_user_ids)
+
     def _frozen_by_hold(self):
         """Crochet : documents dont le contenu est figé par un gel juridique
         (``aite_ecm_records``). Vaut pour tous, code en ``sudo`` compris :

@@ -2,7 +2,7 @@
 """Réponse à un courrier : fusion d'un modèle, PDF versionné dans la GED,
 courrier sortant lié, envoi par e-mail, traçabilité.
 """
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 from odoo.tests import TransactionCase, tagged
 
 
@@ -112,3 +112,18 @@ class TestReponse(TransactionCase):
         wizard.outgoing_type_id = False
         with self.assertRaises(UserError):
             wizard.action_generate()
+
+    def test_20_wizard_belongs_to_its_author(self):
+        """La réponse rédigée ne se lit que par la personne qui l'écrit."""
+        other = self.env['res.users'].with_context(
+            no_reset_password=True).create({
+                'name': "Autre", 'login': "rep_autre",
+                'email': "rep_autre@aite.test", 'groups_id': [(6, 0, [
+                    self.env.ref('aite_courrier_base.group_agent').id])]})
+        wizard = self._wizard()
+        self.env.flush_all()
+        self.env.invalidate_all()
+        theirs = wizard.with_user(other)
+        self.assertFalse(theirs.search([('id', '=', wizard.id)]))
+        with self.assertRaises(AccessError):
+            theirs.read(['body_html'])

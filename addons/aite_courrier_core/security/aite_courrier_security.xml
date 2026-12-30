@@ -56,5 +56,35 @@
             <field name="domain_force">[(1, '=', 1)]</field>
         </record>
 
+        <!-- L'historique des étapes suit les droits du courrier : mêmes
+             conditions que ci-dessus, lues à travers ``courrier_id``. -->
+        <record id="rule_courrier_step_history_restricted" model="ir.rule">
+            <field name="name">Historique d'étape : suit le courrier</field>
+            <field name="model_id" ref="model_aite_courrier_step_history"/>
+            <field name="groups" eval="[(6, 0, [
+                ref('aite_courrier_base.group_agent'),
+                ref('aite_courrier_base.group_assistant'),
+                ref('aite_courrier_base.group_compta'),
+                ref('aite_courrier_base.group_signer'),
+                ref('aite_courrier_base.group_archive'),
+                ref('aite_courrier_base.group_audit')])]"/>
+            <field name="domain_force">[
+                '|', '|', '|', '|',
+                ('courrier_id.confidentiality_id', '=', False),
+                ('courrier_id.confidentiality_id.code', 'not in', ('CONF', 'SEC')),
+                ('courrier_id.responsible_id', '=', user.id),
+                ('courrier_id.create_uid', '=', user.id),
+                ('courrier_id.department_id.member_ids.user_id', '=', user.id),
+            ]</field>
+        </record>
+
+        <record id="rule_courrier_step_history_manager_all" model="ir.rule">
+            <field name="name">Historique d'étape : accès complet (manager)</field>
+            <field name="model_id" ref="model_aite_courrier_step_history"/>
+            <field name="groups" eval="[(6, 0, [
+                ref('aite_courrier_base.group_manager')])]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+        </record>
+
     </data>
 </odoo>

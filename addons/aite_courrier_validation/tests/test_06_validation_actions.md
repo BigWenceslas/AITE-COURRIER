@@ -61,3 +61,8 @@ lève une `UserError`.
 Une transition `comment_required` sans commentaire est refusée **côté serveur**
 (`UserError` « Commentaire obligatoire pour cette action ») ; avec commentaire,
 l'action passe. (L'assistant rend aussi le champ obligatoire côté UI.)
+
+## TC-16 — L'assistant d'action n'appartient qu'à son auteur
+
+Un autre agent ne trouve pas l'assistant ouvert sur un courrier et n'en lit pas
+le commentaire ; son auteur, si.

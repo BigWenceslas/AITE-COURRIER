@@ -7,7 +7,7 @@ access_aite_courrier_signer,aite.courrier signer,model_aite_courrier,aite_courri
 access_aite_courrier_archive,aite.courrier archive,model_aite_courrier,aite_courrier_base.group_archive,1,0,0,0
 access_aite_courrier_audit,aite.courrier audit,model_aite_courrier,aite_courrier_base.group_audit,1,0,0,0
 access_aite_courrier_admin,aite.courrier admin,model_aite_courrier,aite_courrier_base.group_admin,1,1,1,1
-access_aite_courrier_step_history_agent,aite.courrier.step.history agent,model_aite_courrier_step_history,aite_courrier_base.group_agent,1,1,1,0
+access_aite_courrier_step_history_agent,aite.courrier.step.history agent,model_aite_courrier_step_history,aite_courrier_base.group_agent,1,0,0,0
 access_aite_courrier_step_history_assistant,aite.courrier.step.history assistant,model_aite_courrier_step_history,aite_courrier_base.group_assistant,1,0,0,0
 access_aite_courrier_step_history_manager,aite.courrier.step.history manager,model_aite_courrier_step_history,aite_courrier_base.group_manager,1,0,0,0
 access_aite_courrier_step_history_compta,aite.courrier.step.history compta,model_aite_courrier_step_history,aite_courrier_base.group_compta,1,0,0,0

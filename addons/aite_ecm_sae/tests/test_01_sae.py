@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import base64
 import hashlib
+import importlib.util
 import io
 import json
 import zipfile
@@ -9,6 +10,7 @@ from unittest.mock import patch
 
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import TransactionCase, tagged
+from odoo.tools import file_path
 
 PDF1 = base64.b64encode(b"%PDF-1.4\n%preuve v1\n%%EOF\n")
 PDF2 = base64.b64encode(b"%PDF-1.4\n%preuve v2\n%%EOF\n")
@@ -200,3 +202,130 @@ class TestSae(TransactionCase):
                                       'folder_id': closed.id})
         with self.assertRaises(UserError):
             wizard.action_export()
+
+
+@tagged('post_install', '-at_install', 'aite_ecm_sae')
+class TestSealAccess(TransactionCase):
+    """Le journal de preuve suit les droits des documents (S-09)."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        base = 'aite_courrier_base.'
+        cls.users = {g: cls.env['res.users'].with_context(
+            no_reset_password=True).create({
+                'name': g, 'login': "seal_" + g, 'email': "seal_%s@aite.test" % g,
+                'groups_id': [(6, 0, [cls.env.ref(base + 'group_' + g).id])]})
+            for g in ('agent', 'assistant', 'compta', 'signer', 'archive',
+                      'audit', 'manager', 'admin')}
+        cls.closed = cls.env['aite.ecm.folder'].create({
+            'name': "Réservé", 'read_group_ids': [
+                (6, 0, [cls.env.ref(base + 'group_manager').id])]})
+        internal = cls.env.ref(base + 'confidentiality_internal')
+        cls.secret, cls.folded, cls.common = cls.env['aite.ecm.document'].create([
+            {'name': "Confidentiel", 'confidentiality_id': cls.env.ref(
+                base + 'confidentiality_confidential').id},
+            {'name': "Réservé", 'folder_id': cls.closed.id,
+             'confidentiality_id': internal.id},
+            {'name': "Commun", 'confidentiality_id': internal.id}])
+        cls.docs = cls.secret | cls.folded | cls.common
+        for doc in cls.docs:
+            doc.add_version("%s.pdf" % doc.name, PDF1)
+        cls.Seal = cls.env['aite.ecm.seal']
+        cls.references = cls.docs.mapped('reference')
+        cls.env.flush_all()
+
+    def _seen(self, group):
+        self.env.flush_all()
+        self.env.invalidate_all()
+        return set(self.Seal.with_user(self.users[group]).search([
+            ('document_reference', 'in', self.references)]).mapped(
+                'document_reference'))
+
+    def test_01_journal_follows_the_documents(self):
+        common = {self.common.reference}
+        seal = self.secret.seal_ids[:1]
+        for group in self.users:
+            with self.subTest(group=group):
+                if group in ('manager', 'admin'):
+                    self.assertEqual(self._seen(group), set(self.references))
+                    continue
+                self.assertEqual(self._seen(group), common)
+                with self.assertRaises(AccessError):
+                    seal.with_user(self.users[group]).read(['detail'])
+        # La chaîne reste entière et vérifiable par un agent.
+        doc = self.common.with_user(self.users['agent'])
+        doc.action_verify_integrity()
+        self.assertEqual(doc.integrity_state, 'ok')
+        self.assertFalse(self.Seal.verify_chain())
+
+    def test_02_after_destruction(self):
+        """La preuve survit au document, avec les droits qu'il avait."""
+        common = {self.common.reference}
+        self.docs.unlink()
+        self.assertEqual(self._seen('manager'), set(self.references))
+        for group in ('agent', 'archive', 'audit'):
+            self.assertEqual(self._seen(group), common)
+        self.assertFalse(self.Seal.verify_chain())
+        with self.assertRaises(UserError):
+            self.Seal.search([], limit=1).write({'restricted': False})
+
+    def test_05_anomalies_without_names(self):
+        """Contrôle demandé par un agent : l'anomalie, pas la référence."""
+        for doc in (self.secret, self.common):
+            self.cr.execute(
+                "UPDATE aite_ecm_seal SET payload = '{}' WHERE document_id = %s",
+                (doc.id,))
+            doc.latest_version_id.attachment_id.sudo().raw = b"autre contenu"
+        self.env.invalidate_all()
+        ours = {self.secret.reference, self.common.reference}
+        for group, expected in (('agent', {self.common.reference}),
+                                ('manager', ours)):
+            Seal = self.Seal.with_user(self.users[group])
+            for problems in (Seal.verify_chain(), Seal.verify_documents()):
+                self.assertGreaterEqual(len(problems), 2)
+                self.assertEqual(
+                    {p['reference'] for p in problems} & ours, expected)
+
+    def test_03_companies(self):
+        other = self.env['res.company'].create({'name': "Autre société"})
+        self.common.company_id = other
+        self.assertEqual(self._seen('agent'), set())
+        self.assertNotIn(self.common.reference, self._seen('manager'))
+        self.common.unlink()
+        self.assertEqual(self._seen('agent'), set())
+
+    def test_04_upgrade(self):
+        """Documents détruits avant la mise à niveau : on ne sait plus qui les
+        lisait, leurs sceaux reviennent aux managers."""
+        self.docs.unlink()
+        self.env.flush_all()
+        self.cr.execute("UPDATE aite_ecm_seal SET restricted = NULL")
+        path = file_path(
+            'aite_ecm_sae/migrations/18.0.2.1.5/post-migrate.py')
+        spec = importlib.util.spec_from_file_location('post_migrate', path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        alive = self.env['aite.ecm.document'].create({'name': "Vivant"})
+        alive.add_version("vivant.pdf", PDF1)
+        self.env.flush_all()
+        module.migrate(self.cr, '18.0.2.1.4')
+        self.env.invalidate_all()
+        self.assertEqual(self._seen('agent'), set())
+        self.assertEqual(self._seen('manager'), set(self.references))
+        self.assertFalse(alive.seal_ids.filtered('restricted'))
+
+    def test_06_export_belongs_to_its_author(self):
+        """Le paquet d'un manager contient des documents réservés."""
+        export = self.env['aite.ecm.seda.export'].with_user(
+            self.users['manager']).create({
+                'document_ids': [(6, 0, self.docs.ids)]})
+        export.action_export()
+        self.assertTrue(export.file_data)
+        self.env.flush_all()
+        self.env.invalidate_all()
+        for group in ('archive', 'admin'):
+            theirs = export.with_user(self.users[group])
+            self.assertFalse(theirs.search([('id', '=', export.id)]))
+            with self.assertRaises(AccessError):
+                theirs.read(['file_data'])

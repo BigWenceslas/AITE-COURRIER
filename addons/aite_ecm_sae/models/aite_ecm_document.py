@@ -80,7 +80,7 @@ class AiteEcmDocument(models.Model):
         """Un dernier sceau est posé avant la destruction (le journal
         conserve la preuve de ce qui a existé)."""
         for doc in self:
-            if doc.seal_ids:
+            if doc.sudo().seal_ids:
                 self.env['aite.ecm.seal'].seal(
                     doc, 'dispose', detail=_("Document éliminé (%s)")
                     % (doc.latest_version_id.sha256 or ''))
@@ -89,6 +89,8 @@ class AiteEcmDocument(models.Model):
         # référence et l'empreinte du document éliminé.
         seals = self.env['aite.ecm.seal'].sudo().search(
             [('document_id', 'in', self.ids)])
+        for doc, sealed in seals.grouped('document_id').items():
+            sealed._keep_access_of(doc)
         res = super().unlink()
         seals.invalidate_recordset(['document_id'])
         return res

@@ -67,3 +67,10 @@ Pour un courrier `Confidentiel`/`Secret` :
 
 `courrier.category` est héritée du type (`entrant` / `sortant` / `interne`,
 champ related stocké) et permet de filtrer l'espace courrier.
+
+## Accès à l'historique des étapes (`test_step_history_access.py`)
+
+- Pour un courrier confidentiel, aucun des six rôles ordinaires ne trouve ni ne
+  lit l'historique ; créateur, responsable, manager et administrateur le lisent.
+- Un agent ne crée ni ne modifie une ligne d'historique ; ses transitions
+  continuent de l'alimenter à son nom.

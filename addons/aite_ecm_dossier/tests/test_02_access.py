@@ -318,3 +318,22 @@ class TestEcmDossierAccess(TransactionCase):
         with self.assertLogs(hooks._logger, 'WARNING') as logs:
             hooks.restrict_personnel_files(self.env)
         self.assertIn(doc.reference, "".join(logs.output))
+
+    def test_18_circuit_history(self):
+        """Motifs et commentaires du circuit restent avec le dossier."""
+        circuit = self.env['aite.workflow.circuit'].create({
+            'name': "Visa", 'res_model': 'aite.ecm.dossier',
+            'dossier_type_id': self.staff.id,
+            'step_ids': [
+                (0, 0, {'name': "Visa", 'is_initial': True}),
+                (0, 0, {'name': "Fin", 'is_final': True, 'sequence': 90})]})
+        self.file.with_user(self.hr).action_open()
+        self.file.sudo().wf_history_ids.comment = "Motif"
+        self.env.flush_all()
+        History = self.env['aite.workflow.history']
+        for user in self.others:
+            self.assertFalse(History.with_user(user).search(
+                [('circuit_id', '=', circuit.id)]), user.login)
+        for user in (self.hr, self.manager):
+            self.assertEqual(History.with_user(user).search(
+                [('circuit_id', '=', circuit.id)]).comment, "Motif")

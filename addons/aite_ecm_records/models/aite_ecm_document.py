@@ -260,14 +260,6 @@ class AiteEcmDocument(models.Model):
             'aite_courrier_base.group_manager') or self.env.user.has_group(
             'aite_courrier_base.group_admin')
 
-    def _is_restricted(self):
-        """Document que tous les rôles ne pouvaient pas lire."""
-        self.ensure_one()
-        folder = self.sudo().folder_id
-        return bool(self.confidentiality_code in ('CONF', 'SEC')
-                    or folder.effective_read_group_ids
-                    or folder.effective_read_user_ids)
-
     def action_retention_keep(self):
         """Décider la conservation définitive."""
         if not self._records_manager():
