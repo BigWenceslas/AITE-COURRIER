@@ -8,7 +8,8 @@ class AiteEcmDossier(models.Model):
 
     _name = 'aite.ecm.dossier'
     _description = "Dossier métier"
-    _inherit = ['aite.ecm.document.mixin', 'aite.workflow.mixin',
+    _inherit = ['aite.ecm.followers.mixin', 'aite.ecm.document.mixin',
+                'aite.workflow.mixin',
                 'mail.thread', 'mail.activity.mixin', 'aite.chatter.mixin']
     _order = 'id desc'
 
@@ -82,6 +83,14 @@ class AiteEcmDossier(models.Model):
             dossier._wf_audit(_("Création du dossier"), 'info',
                               dossier.type_id.name)
         return dossiers
+
+    def write(self, vals):
+        res = super().write(vals)
+        if 'type_id' in vals:
+            # Les droits suivent le type : on ne range pas un dossier là où
+            # l'on n'a pas le droit d'écrire.
+            self.check_access('write')
+        return res
 
     def _generate_pieces(self):
         """Instancie la liste des pièces attendues depuis le type."""
@@ -163,6 +172,22 @@ class AiteEcmDossier(models.Model):
         self.ensure_one()
         return self.reference or self.name
 
+    def _wf_step_assignees(self, step):
+        """Une étape confiée à un rôle ne s'adresse qu'à ceux de ses membres
+        qui peuvent ouvrir le dossier."""
+        users = super()._wf_step_assignees(step)
+        return users.filtered(self._can_open)
+
+    def _wf_notify_step(self, step):
+        res = super()._wf_notify_step(step)
+        if (step.user_ids or step.role_ids) \
+                and not self._wf_step_assignees(step):
+            self.message_post(body=_(
+                "Étape « %s » : aucune des personnes prévues ne peut ouvrir ce "
+                "dossier. Un manager doit la traiter ou revoir le circuit.")
+                % step.name)
+        return res
+
     def _wf_on_finished(self):
         """Étape finale atteinte : le dossier se clôture s'il est complet."""
         for dossier in self:
@@ -236,6 +261,13 @@ class AiteEcmDossierPiece(models.Model):
             else:
                 piece.state = 'provided'
 
+    def write(self, vals):
+        res = super().write(vals)
+        if 'dossier_id' in vals:
+            # Pas de pièce glissée dans un dossier où l'on n'écrit pas.
+            self.check_access('write')
+        return res
+
     def action_open_document(self):
         self.ensure_one()
         if not self.document_id:
@@ -269,6 +301,7 @@ class AiteEcmDocument(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         docs = super().create(vals_list)
+        docs._check_dossier_write()
         piece_id = self.env.context.get('default_dossier_piece_id')
         for doc in docs:
             if doc.res_model != 'aite.ecm.dossier' or not doc.res_id:
@@ -283,3 +316,16 @@ class AiteEcmDocument(models.Model):
                     continue
             dossier._attach_document_to_piece(doc)
         return docs
+
+    def write(self, vals):
+        res = super().write(vals)
+        if {'res_model', 'res_id'} & set(vals):
+            self._check_dossier_write()
+        return res
+
+    def _check_dossier_write(self):
+        """On ne rattache pas un document à un dossier où l'on n'écrit pas."""
+        if not self.env.su:
+            self.env['aite.ecm.dossier'].browse(self.filtered(
+                lambda d: d.res_model == 'aite.ecm.dossier').mapped(
+                    'res_id')).exists().check_access('write')

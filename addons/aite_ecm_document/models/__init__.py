@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+from . import aite_ecm_followers_mixin
 from . import aite_ecm_document_type
 from . import aite_ecm_folder
 from . import aite_ecm_document_link

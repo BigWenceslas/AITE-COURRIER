@@ -49,6 +49,7 @@ class AiteEcmSedaExport(models.TransientModel):
     document_ids = fields.Many2many(comodel_name='aite.ecm.document',
                                     string="Documents")
     document_count = fields.Integer(compute='_compute_document_count')
+    skipped_count = fields.Integer(compute='_compute_document_count')
     file_name = fields.Char(readonly=True)
     file_data = fields.Binary(string="Paquet", readonly=True, attachment=False)
 
@@ -65,21 +66,34 @@ class AiteEcmSedaExport(models.TransientModel):
     @api.depends('scope', 'folder_id', 'document_ids')
     def _compute_document_count(self):
         for wizard in self:
-            wizard.document_count = len(wizard._documents())
+            documents = wizard._documents()
+            wizard.document_count = len(documents)
+            domain = wizard._scope_domain()
+            wizard.skipped_count = 0 if domain is None else \
+                documents.sudo().search_count(domain + [
+                    ('company_id', 'in', [False] + self.env.companies.ids)
+                ]) - len(documents)
+
+    def _scope_domain(self):
+        """Domaine du périmètre ; ``None`` pour une sélection ou un périmètre
+        vide."""
+        self.ensure_one()
+        if self.scope == 'folder' and self.folder_id:
+            return [('folder_id', 'child_of', self.folder_id.id)]
+        if self.scope in ('permanent', 'expired') \
+                and 'retention_state' in self.env['aite.ecm.document']._fields:
+            return [('retention_state', '=', self.scope)]
+        return None
 
     def _documents(self):
+        """Documents du périmètre que l'utilisateur peut lire : le paquet en
+        contient les fichiers."""
         self.ensure_one()
-        Document = self.env['aite.ecm.document'].sudo()
         if self.scope == 'selection':
             return self.document_ids
-        if self.scope == 'folder':
-            return Document.search([('folder_id', 'child_of', self.folder_id.id)]) \
-                if self.folder_id else Document.browse()
-        if self.scope == 'permanent':
-            return Document.search([('retention_state', '=', 'permanent')]) \
-                if 'retention_state' in Document._fields else Document.browse()
-        return Document.search([('retention_state', '=', 'expired')]) \
-            if 'retention_state' in Document._fields else Document.browse()
+        Document = self.env['aite.ecm.document']
+        domain = self._scope_domain()
+        return Document.browse() if domain is None else Document.search(domain)
 
     # ------------------------------------------------------------------ #
     # Manifeste

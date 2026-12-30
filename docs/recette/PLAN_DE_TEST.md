@@ -4,7 +4,7 @@ Trois niveaux de vérification, complémentaires et tous rejouables :
 
 | Niveau | Ce qu'il éprouve | Outil | Volume |
 | --- | --- | --- | --- |
-| **Tests unitaires et d'intégration** | règles métier, droits, calculs, contrôleurs HTTP | tests Odoo (`--test-enable`) | **336 tests**, 25 modules |
+| **Tests unitaires et d'intégration** | règles métier, droits, calculs, contrôleurs HTTP | tests Odoo (`--test-enable`) | **359 tests**, 25 modules |
 | **Recette applicative (UAT)** | parcours réels, dans un vrai navigateur, sous l'identité des rôles | `docs/recette/uat_runner.py` (Playwright) | **18 scénarios**, 49 captures |
 | **Recette des interfaces** | WebDAV, API REST, lien de partage — vus d'un client externe | `docs/recette/uat_interfaces.py` | **18 contrôles** |
 
@@ -66,7 +66,7 @@ l'`addons_path`) : 26 modules, 342 tests au 25/09/2026.
 
 | Module | Tests | Ce qui est couvert |
 | --- | ---: | --- |
-| `aite_courrier_base` | 23 | 8 rôles et leurs implications, référentiels, journal d'audit immuable |
+| `aite_courrier_base` | 24 | 8 rôles et leurs implications, référentiels, journal d'audit immuable |
 | `aite_courrier_workflow` | 22 | circuits, étapes, transitions, habilitations, éditeur de circuits |
 | `aite_courrier_core` | 13 | cycle de vie, référence `COUR-AAAA-NNNN`, SLA, confidentialité |
 | `aite_courrier_validation` | 17 | valider, retourner, rejeter, commenter, statut suivant le circuit, cachet de traitement |
@@ -79,12 +79,12 @@ l'`addons_path`) : 26 modules, 342 tests au 25/09/2026.
 | `aite_courrier` | 3 | tableau de bord (clés de boucle, agrégats) |
 | `aite_ecm_document` | 37 | document, versions, réservation, corbeille, droits, explorateur |
 | `aite_ecm_workflow` | 6 | circuits polymorphes sur les documents |
-| `aite_ecm_dossier` | 7 | dossiers métier, complétude, circuit |
+| `aite_ecm_dossier` | 22 | dossiers métier, complétude, circuit, accès aux dossiers du personnel |
 | `aite_ecm_share` | 39 | validité des liens, filigrane, accès public, quotas |
 | `aite_ecm_api` | 11 | clé d'API, lecture, écriture, droits du porteur, OpenAPI |
 | `aite_courrier_ecm` | 17 | miroir des pièces de courrier vers l'ECM |
-| `aite_ecm_records` | 9 | règles, échéances, gel juridique (marqueur périmé compris), bordereaux, boîtes |
-| `aite_ecm_sae` | 9 | scellement, chaîne de preuve, horodatage, export SEDA |
+| `aite_ecm_records` | 13 | règles, échéances, gel juridique (marqueur périmé compris), bordereaux, boîtes |
+| `aite_ecm_sae` | 10 | scellement, chaîne de preuve, horodatage, export SEDA |
 | `aite_ecm_webdav` | 9 | serveur WebDAV ECM (PROPFIND, GET, PUT, LOCK, MOVE) |
 | `aite_ecm_office` | 6 | jetons WOPI, aller-retour Google Docs |
 | `aite_ecm_nextcloud` | 15 | envoi, import, conflits, sondage, webhook |

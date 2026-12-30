@@ -8,5 +8,129 @@
             <field name="domain_force">['|', ('company_id', '=', False),
                 ('company_id', 'in', company_ids)]</field>
         </record>
+
+        <record id="rule_ecm_piece_company" model="ir.rule">
+            <field name="name">Pièce de dossier : multi-société</field>
+            <field name="model_id" ref="model_aite_ecm_dossier_piece"/>
+            <field name="global" eval="True"/>
+            <field name="domain_force">['|', ('dossier_id.company_id', '=', False),
+                ('dossier_id.company_id', 'in', company_ids)]</field>
+        </record>
+
+        <!-- Un dossier métier, ses pièces attendues comprises, suit les droits
+             du dossier de classement de son type : les mêmes que pour les
+             documents qui y sont rangés. Type sans dossier de classement ou
+             dossier sans restriction : ouvert à tous les rôles. -->
+        <record id="rule_ecm_dossier_user_read" model="ir.rule">
+            <field name="name">Dossier métier : lecture (droits du dossier de classement)</field>
+            <field name="model_id" ref="model_aite_ecm_dossier"/>
+            <field name="groups" eval="[(6, 0, [
+                ref('aite_courrier_base.group_agent'),
+                ref('aite_courrier_base.group_assistant'),
+                ref('aite_courrier_base.group_compta'),
+                ref('aite_courrier_base.group_signer'),
+                ref('aite_courrier_base.group_archive'),
+                ref('aite_courrier_base.group_audit')])]"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="False"/>
+            <field name="perm_create" eval="False"/>
+            <field name="perm_unlink" eval="False"/>
+            <field name="domain_force">['|', ('type_id.folder_id', '=', False),
+                '|', '&amp;', ('type_id.folder_id.effective_read_group_ids', '=', False),
+                           ('type_id.folder_id.effective_read_user_ids', '=', False),
+                     '|', ('type_id.folder_id.effective_read_group_ids', 'in', user.groups_id.ids),
+                          ('type_id.folder_id.effective_read_user_ids', 'in', [user.id])]</field>
+        </record>
+
+        <record id="rule_ecm_dossier_user_write" model="ir.rule">
+            <field name="name">Dossier métier : écriture (droits du dossier de classement)</field>
+            <field name="model_id" ref="model_aite_ecm_dossier"/>
+            <field name="groups" eval="[(6, 0, [
+                ref('aite_courrier_base.group_agent'),
+                ref('aite_courrier_base.group_assistant'),
+                ref('aite_courrier_base.group_compta'),
+                ref('aite_courrier_base.group_signer'),
+                ref('aite_courrier_base.group_archive')])]"/>
+            <field name="perm_read" eval="False"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+            <field name="domain_force">['&amp;',
+                '|', ('type_id.folder_id', '=', False),
+                '|', '&amp;', ('type_id.folder_id.effective_read_group_ids', '=', False),
+                           ('type_id.folder_id.effective_read_user_ids', '=', False),
+                     '|', ('type_id.folder_id.effective_read_group_ids', 'in', user.groups_id.ids),
+                          ('type_id.folder_id.effective_read_user_ids', 'in', [user.id]),
+                '|', ('type_id.folder_id', '=', False),
+                '|', '&amp;', ('type_id.folder_id.effective_write_group_ids', '=', False),
+                           ('type_id.folder_id.effective_write_user_ids', '=', False),
+                     '|', ('type_id.folder_id.effective_write_group_ids', 'in', user.groups_id.ids),
+                          ('type_id.folder_id.effective_write_user_ids', 'in', [user.id])]</field>
+        </record>
+
+        <record id="rule_ecm_dossier_manager" model="ir.rule">
+            <field name="name">Dossier métier : manager / administrateur</field>
+            <field name="model_id" ref="model_aite_ecm_dossier"/>
+            <field name="groups" eval="[(6, 0, [
+                ref('aite_courrier_base.group_manager'),
+                ref('aite_courrier_base.group_admin')])]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+        </record>
+
+        <record id="rule_ecm_piece_user_read" model="ir.rule">
+            <field name="name">Pièce de dossier : lecture (droits du dossier de classement)</field>
+            <field name="model_id" ref="model_aite_ecm_dossier_piece"/>
+            <field name="groups" eval="[(6, 0, [
+                ref('aite_courrier_base.group_agent'),
+                ref('aite_courrier_base.group_assistant'),
+                ref('aite_courrier_base.group_compta'),
+                ref('aite_courrier_base.group_signer'),
+                ref('aite_courrier_base.group_archive'),
+                ref('aite_courrier_base.group_audit')])]"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="False"/>
+            <field name="perm_create" eval="False"/>
+            <field name="perm_unlink" eval="False"/>
+            <field name="domain_force">['|', ('dossier_id.type_id.folder_id', '=', False),
+                '|', '&amp;', ('dossier_id.type_id.folder_id.effective_read_group_ids', '=', False),
+                           ('dossier_id.type_id.folder_id.effective_read_user_ids', '=', False),
+                     '|', ('dossier_id.type_id.folder_id.effective_read_group_ids', 'in', user.groups_id.ids),
+                          ('dossier_id.type_id.folder_id.effective_read_user_ids', 'in', [user.id])]</field>
+        </record>
+
+        <record id="rule_ecm_piece_user_write" model="ir.rule">
+            <field name="name">Pièce de dossier : écriture (droits du dossier de classement)</field>
+            <field name="model_id" ref="model_aite_ecm_dossier_piece"/>
+            <field name="groups" eval="[(6, 0, [
+                ref('aite_courrier_base.group_agent'),
+                ref('aite_courrier_base.group_assistant'),
+                ref('aite_courrier_base.group_compta'),
+                ref('aite_courrier_base.group_signer'),
+                ref('aite_courrier_base.group_archive')])]"/>
+            <field name="perm_read" eval="False"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+            <field name="domain_force">['&amp;',
+                '|', ('dossier_id.type_id.folder_id', '=', False),
+                '|', '&amp;', ('dossier_id.type_id.folder_id.effective_read_group_ids', '=', False),
+                           ('dossier_id.type_id.folder_id.effective_read_user_ids', '=', False),
+                     '|', ('dossier_id.type_id.folder_id.effective_read_group_ids', 'in', user.groups_id.ids),
+                          ('dossier_id.type_id.folder_id.effective_read_user_ids', 'in', [user.id]),
+                '|', ('dossier_id.type_id.folder_id', '=', False),
+                '|', '&amp;', ('dossier_id.type_id.folder_id.effective_write_group_ids', '=', False),
+                           ('dossier_id.type_id.folder_id.effective_write_user_ids', '=', False),
+                     '|', ('dossier_id.type_id.folder_id.effective_write_group_ids', 'in', user.groups_id.ids),
+                          ('dossier_id.type_id.folder_id.effective_write_user_ids', 'in', [user.id])]</field>
+        </record>
+
+        <record id="rule_ecm_piece_manager" model="ir.rule">
+            <field name="name">Pièce de dossier : manager / administrateur</field>
+            <field name="model_id" ref="model_aite_ecm_dossier_piece"/>
+            <field name="groups" eval="[(6, 0, [
+                ref('aite_courrier_base.group_manager'),
+                ref('aite_courrier_base.group_admin')])]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+        </record>
     </data>
 </odoo>

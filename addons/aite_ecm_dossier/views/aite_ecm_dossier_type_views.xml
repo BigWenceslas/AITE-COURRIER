@@ -25,6 +25,7 @@
                         </group>
                         <group>
                             <field name="folder_id"/>
+                            <field name="folder_access_summary" invisible="not folder_id"/>
                             <field name="active_circuit_id"/>
                         </group>
                     </group>

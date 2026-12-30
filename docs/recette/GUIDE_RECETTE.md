@@ -38,7 +38,7 @@ le moteur de recette. Il sert à deux choses :
 | Identifiant | Personne | Rôle AITE |
 | --- | --- | --- |
 | `demo.agent1` · `demo.agent2` · `demo.agent3` | Aurélie Mbarga, Boris Tchoumi, Clarisse Ekani | Agent courrier |
-| `demo.assist1` · `demo.assist2` | Nadège Fotso, Franck Onana | Assistant(e) |
+| `demo.assist1` · `demo.assist2` | Nadège Fotso, Franck Onana | Assistant(e) — `demo.assist2` est aussi « Ressources humaines » |
 | `demo.manager1` · `demo.manager2` | Patrick Essomba, Solange Ngo Bassong | Manager |
 | `demo.compta` | Hervé Kenfack | Comptabilité |
 | `demo.signer` | Gisèle Atangana | Signataire |

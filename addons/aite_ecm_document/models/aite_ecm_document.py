@@ -6,6 +6,9 @@ from datetime import timedelta
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
+from odoo.addons.aite_courrier_base.models.aite_system_fields_mixin import (
+    SYSTEM_CALL)
+
 
 class AiteEcmDocument(models.Model):
     """Document d'entreprise : l'unité de base de l'ECM.
@@ -19,7 +22,8 @@ class AiteEcmDocument(models.Model):
 
     _name = 'aite.ecm.document'
     _description = "Document ECM"
-    _inherit = ['mail.thread', 'mail.activity.mixin', 'aite.chatter.mixin',
+    _inherit = ['aite.ecm.followers.mixin', 'mail.thread',
+                'mail.activity.mixin', 'aite.chatter.mixin',
                 'aite.system.fields.mixin']
     _order = 'id desc'
 
@@ -181,6 +185,7 @@ class AiteEcmDocument(models.Model):
     # Calculs
     # ================================================================== #
     @api.depends('res_model', 'res_id')
+    @api.depends_context('uid')
     def _compute_res_display(self):
         for doc in self:
             display = False
@@ -189,7 +194,11 @@ class AiteEcmDocument(models.Model):
                 if record.exists():
                     model_name = self.env['ir.model'].sudo()._get(
                         doc.res_model).name
-                    display = "%s : %s" % (model_name, record.display_name)
+                    # Le nom n'est montré qu'à qui peut ouvrir l'objet lié.
+                    name = record.display_name \
+                        if record.with_env(self.env).has_access('read') \
+                        else _("accès restreint")
+                    display = "%s : %s" % (model_name, name)
             doc.res_display = display
 
     @api.depends('folder_id.access_summary', 'confidentiality_code',
@@ -340,6 +349,9 @@ class AiteEcmDocument(models.Model):
     def write(self, vals):
         self._check_lifecycle_write(vals)
         touched = set(vals) & self._CONTENT_FIELDS
+        if self.env.su and self.env.context.get('ecm_restrict') is SYSTEM_CALL:
+            # Mise à niveau : réserver un document archivé sans le rouvrir.
+            touched -= {'folder_id', 'confidentiality_id'}
         for doc in self:
             if touched and doc.state == 'archived':
                 raise UserError(_(

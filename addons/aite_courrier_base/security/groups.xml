@@ -73,6 +73,18 @@
     </record>
 
     <!--
+        Ressources humaines : s'ajoute à l'un des rôles ci-dessus, qui donne
+        l'accès à l'application. N'est impliqué par aucun autre groupe :
+        l'administrateur désigne les personnes.
+    -->
+    <record id="group_rh" model="res.groups">
+        <field name="name">Ressources humaines</field>
+        <field name="category_id" ref="module_category_aite_courrier"/>
+        <field name="comment">Accès aux dossiers du personnel. À cocher en plus d'un rôle (agent, assistant…) : seul, ce groupe n'ouvre pas l'application.</field>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+    </record>
+
+    <!--
         Administrateur fonctionnel AITE Courrier.
         Implique l'ensemble des autres groupes opérationnels : un membre de
         ce groupe dispose donc cumulativement de tous leurs droits.

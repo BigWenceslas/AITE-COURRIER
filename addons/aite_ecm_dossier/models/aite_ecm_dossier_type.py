@@ -17,7 +17,14 @@ class AiteEcmDossierType(models.Model):
     description = fields.Text(string="Description")
     folder_id = fields.Many2one(
         comodel_name='aite.ecm.folder', string="Dossier de classement",
-        help="Dossier de classement appliqué aux pièces du dossier.")
+        # Sans dossier de classement, les dossiers du type sont ouverts :
+        # supprimer le dossier ne doit pas suffire à lever la restriction.
+        ondelete='restrict',
+        help="Reçoit les pièces, et fixe les droits : un dossier métier se "
+             "lit et se modifie avec les droits de ce dossier de classement. "
+             "Vide = ouvert à tous les rôles.")
+    folder_access_summary = fields.Text(
+        related='folder_id.access_summary', string="Qui peut accéder")
     metadata_definition = fields.PropertiesDefinition(
         string="Modèle de métadonnées")
     piece_template_ids = fields.One2many(

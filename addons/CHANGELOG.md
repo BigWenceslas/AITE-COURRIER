@@ -1,5 +1,50 @@
 # Changelog — AITE Courrier / AITE ECM
 
+## 18.0.2.1.21 — Les dossiers du personnel aux RH et aux managers
+
+Lot « confidentialité », quatrième volet (S-11). Les dossiers métier n'avaient
+aucune règle de lecture : seul le cloisonnement par société s'appliquait.
+
+**À faire après la mise à jour : désigner les personnes.** Le groupe
+« Ressources humaines » (Réglages › Utilisateurs, bloc AITE Courrier) est créé
+vide ; il se coche en plus d'un rôle. Tant qu'il l'est, seuls les managers et
+les administrateurs ouvrent les dossiers du personnel. Le journal du serveur
+nomme les responsables de dossier qui n'y ont plus accès, et les documents qui
+restent ouverts parce qu'ils ont été partagés nommément, ou rangés ailleurs.
+
+- **fix(ecm_dossier)** : un dossier métier et ses pièces attendues se lisent et
+  se modifient avec les droits du dossier de classement de leur type, comme les
+  documents qui y sont rangés. L'encadré « Qui peut accéder » les affiche sur
+  la fiche du type.
+- **fix(ecm_dossier)** : à la mise à niveau, « Dossiers du personnel » est
+  réservé au groupe « Ressources humaines », documents compris. Un dossier de
+  classement déjà restreint garde ses droits. Abonnements et activités de ceux
+  qui n'ont plus accès sont retirés.
+- **fix(ecm_dossier)** : on n'ajoute ni pièce ni document à un dossier où l'on
+  n'écrit pas.
+- **fix(ecm_dossier)** : une étape de circuit n'est confiée qu'à des personnes
+  qui peuvent ouvrir le dossier ; s'il n'y en a aucune, le fil le signale.
+- **fix(ecm_document)** : hors managers, on ne modifie que les dossiers de
+  classement où l'on peut lire et écrire, sous-dossiers compris. Un dossier
+  réservé à une personne reste fermé quand son compte est désactivé.
+- **fix(ecm_document)** : les messages d'un document ou d'un dossier métier ne
+  partent qu'aux utilisateurs qui peuvent l'ouvrir.
+- **fix(ecm_document)** : un document ne cite le nom de l'enregistrement lié
+  qu'à qui peut l'ouvrir.
+- **fix(ecm_sae)** : l'export d'archives ne contient que des documents lisibles
+  par celui qui le produit, et annonce combien ont été écartés.
+- **fix(ecm_records)** : un bordereau d'élimination rassemble les documents que
+  son auteur peut lire ; ses lignes suivent les droits du document, y compris
+  après destruction. Le sort d'un document se décide si on peut l'ouvrir.
+- **feat(base)** : groupe « Ressources humaines ».
+
+**Ce qui change** : un agent, même créateur ou responsable d'un dossier du
+personnel, n'y accède plus sans être inscrit aux RH ; l'archiviste et l'audit
+non plus. Les autres types restent ouverts tant que leur dossier de classement
+l'est. Un dossier de classement utilisé par un type ne se supprime plus. Pour
+les documents réservés ou confidentiels, le versement complet et l'élimination
+se préparent par un manager.
+
 ## 18.0.2.1.20 — Pas de filigrane, pas de fichier
 
 Lot « confidentialité », troisième volet (S-08). Quand le filigrane d'un lien

@@ -23,7 +23,7 @@ fournisseur, dossier salarié, marché public, sinistre, demande d'autorisation�
 * Livré avec deux types de dossiers prêts à l'emploi (Agrément fournisseur,
   Dossier du personnel) et un circuit « Instruction → Validation ».
 """,
-    'version': '18.0.2.0.1',
+    'version': '18.0.2.1.0',
     'category': 'AITE/ECM',
     'author': 'AITE Consulting',
     'website': 'https://www.aite-consulting.com',
@@ -42,6 +42,7 @@ fournisseur, dossier salarié, marché public, sinistre, demande d'autorisation�
         'views/aite_ecm_dossier_menus.xml',
         'data/aite_ecm_dossier_data.xml',
     ],
+    'post_init_hook': 'post_init_hook',
     'installable': True,
     'application': False,
     'auto_install': False,

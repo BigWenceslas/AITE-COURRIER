@@ -32,6 +32,12 @@ class TestAiteCourrierGroups(TransactionCase):
                 "group_admin doit impliquer %s." % xmlid,
             )
 
+    def test_hr_is_granted_by_name(self):
+        """Personne n'est « Ressources humaines » par un autre rôle."""
+        rh = self.env.ref('aite_courrier_base.group_rh')
+        self.assertFalse(self.env['res.groups'].search(
+            [('implied_ids', 'in', rh.ids)]))
+
     def test_groups_share_category(self):
         category = self.env.ref('aite_courrier_base.module_category_aite_courrier')
         for xmlid in self.OPERATIONAL_XMLIDS + ['aite_courrier_base.group_admin']:

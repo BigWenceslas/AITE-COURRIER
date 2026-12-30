@@ -287,7 +287,9 @@ class AiteEcmDisposition(models.Model):
         self.ensure_one()
         if self.state != 'draft':
             raise UserError(_("Le bordereau n'est plus modifiable."))
-        docs = self.env['aite.ecm.document'].sudo().search([
+        # Avec les droits de l'appelant : un manager rassemble les documents
+        # des dossiers réservés.
+        docs = self.env['aite.ecm.document'].search([
             ('retention_state', '=', 'expired'),
             ('final_fate', '=', 'destroy'),
             ('legal_hold_active', '=', False),
@@ -358,8 +360,14 @@ class AiteEcmDisposition(models.Model):
         import base64
         folder = self.env.ref('aite_ecm_records.folder_records',
                               raise_if_not_found=False)
+        level = self.env.ref(
+            'aite_courrier_base.confidentiality_confidential',
+            raise_if_not_found=False) \
+            if self.line_ids.filtered('restricted') else None
         doc = self.env['aite.ecm.document'].sudo().create({
             'name': _("Certificat de destruction %s") % self.name,
+            # Le certificat cite les titres : il suit le plus réservé.
+            **({'confidentiality_id': level.id} if level else {}),
             'folder_id': folder.id if folder else False,
             'description': _("Bordereau %s exécuté le %s") % (
                 self.name, self.executed_date)})
@@ -392,6 +400,10 @@ class AiteEcmDispositionLine(models.Model):
     retention_deadline = fields.Date(string="Échéance")
     sha256 = fields.Char(string="Empreinte au moment de la destruction")
     destroyed = fields.Boolean(string="Détruit", readonly=True)
+    restricted = fields.Boolean(
+        string="Document réservé", readonly=True,
+        help="Le document détruit n'était pas ouvert à tous : sa ligne n'est "
+             "lisible que des managers.")
 
 
 class AiteEcmBox(models.Model):

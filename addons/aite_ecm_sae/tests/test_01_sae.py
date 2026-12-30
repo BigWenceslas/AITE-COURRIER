@@ -164,3 +164,39 @@ class TestSae(TransactionCase):
                 self.doc.with_user(user('audit')).action_create_pdfa()
             self.doc.with_user(user('archive')).action_create_pdfa()
         self.assertEqual(self.doc.version_count, 2)
+
+    def test_20_export_keeps_to_what_one_can_read(self):
+        """Le paquet contient les fichiers : il suit les droits."""
+        users = {g: self.env['res.users'].with_context(
+            no_reset_password=True).create({
+                'name': g, 'login': "seda_" + g, 'email': "seda_%s@aite.test" % g,
+                'groups_id': [(6, 0, [self.env.ref(
+                    'aite_courrier_base.group_' + g).id])]})
+            for g in ('archive', 'manager')}
+        parent = self.env['aite.ecm.folder'].create({'name': "Versement"})
+        closed = self.env['aite.ecm.folder'].create({
+            'name': "Réservé", 'parent_id': parent.id, 'read_group_ids': [
+                (6, 0, [self.env.ref('aite_courrier_base.group_manager').id])]})
+        for name, folder in (("Commun", parent), ("Fermé", closed)):
+            self.env['aite.ecm.document'].create({
+                'name': name, 'folder_id': folder.id}).add_version(
+                    "%s.pdf" % name, PDF1)
+        self.env.flush_all()
+        for group, names, skipped in (('archive', {"Commun"}, 1),
+                                      ('manager', {"Commun", "Fermé"}, 0)):
+            wizard = self.env['aite.ecm.seda.export'].with_user(
+                users[group]).create({'name': "T", 'scope': 'folder',
+                                      'folder_id': parent.id})
+            self.assertEqual(set(wizard._documents().mapped('name')), names)
+            self.assertEqual(wizard.skipped_count, skipped)
+            wizard.action_export()
+            with zipfile.ZipFile(io.BytesIO(
+                    base64.b64decode(wizard.file_data))) as archive:
+                content = [n for n in archive.namelist()
+                           if n.startswith('content/')]
+                self.assertEqual(len(content), len(names))
+        wizard = self.env['aite.ecm.seda.export'].with_user(
+            users['archive']).create({'name': "T", 'scope': 'folder',
+                                      'folder_id': closed.id})
+        with self.assertRaises(UserError):
+            wizard.action_export()

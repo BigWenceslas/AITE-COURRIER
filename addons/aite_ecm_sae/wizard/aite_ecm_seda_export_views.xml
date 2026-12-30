@@ -15,6 +15,11 @@
                     <field name="transferring_agency"/>
                     <field name="archival_agency"/>
                 </group>
+                <div class="alert alert-warning" role="alert" invisible="not skipped_count or file_data">
+                    <field name="skipped_count" class="oe_inline" readonly="1"/> document(s) réservé(s) que
+                    vous ne pouvez pas lire ne seront pas dans le paquet. Un manager peut
+                    produire le versement complet.
+                </div>
                 <div class="alert alert-info" role="status" invisible="file_data">
                     Le paquet contient le bordereau <b>manifest.xml</b> (structure SEDA 2.1 :
                     identité des services, métadonnées, empreintes SHA-256), les fichiers, et le

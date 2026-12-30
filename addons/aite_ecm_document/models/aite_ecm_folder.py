@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from odoo import _, api, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import AccessError, ValidationError
 
 
 class AiteEcmFolder(models.Model):
@@ -48,21 +48,25 @@ class AiteEcmFolder(models.Model):
         column1='folder_id', column2='group_id', string="Écriture réservée à",
         help="Vide = hérite du dossier parent (ou ouvert à tous).")
     read_user_ids = fields.Many2many(
-        comodel_name='res.users', relation='aite_ecm_folder_read_user_rel',
+        comodel_name='res.users', context={'active_test': False},
+        relation='aite_ecm_folder_read_user_rel',
         column1='folder_id', column2='user_id', string="Lecteurs nommés",
         domain=[('share', '=', False)],
         help="Personnes autorisées en lecture, en plus des groupes.")
     write_user_ids = fields.Many2many(
-        comodel_name='res.users', relation='aite_ecm_folder_write_user_rel',
+        comodel_name='res.users', context={'active_test': False},
+        relation='aite_ecm_folder_write_user_rel',
         column1='folder_id', column2='user_id', string="Rédacteurs nommés",
         domain=[('share', '=', False)],
         help="Personnes autorisées en écriture, en plus des groupes.")
     effective_read_user_ids = fields.Many2many(
-        comodel_name='res.users', relation='aite_ecm_folder_eff_read_user_rel',
+        comodel_name='res.users', context={'active_test': False},
+        relation='aite_ecm_folder_eff_read_user_rel',
         column1='folder_id', column2='user_id', string="Lecteurs effectifs",
         compute='_compute_effective_groups', store=True, recursive=True)
     effective_write_user_ids = fields.Many2many(
-        comodel_name='res.users', relation='aite_ecm_folder_eff_write_user_rel',
+        comodel_name='res.users', context={'active_test': False},
+        relation='aite_ecm_folder_eff_write_user_rel',
         column1='folder_id', column2='user_id', string="Rédacteurs effectifs",
         compute='_compute_effective_groups', store=True, recursive=True)
     access_summary = fields.Text(
@@ -156,6 +160,40 @@ class AiteEcmFolder(models.Model):
     # ------------------------------------------------------------------ #
     # Droits
     # ------------------------------------------------------------------ #
+    # Personnes nommées : lues comptes désactivés compris, sinon un dossier
+    # réservé à quelqu'un qui part passerait pour ouvert à tous.
+    def _check_folder_write(self):
+        """Hors managers, on ne modifie que les dossiers où l'on peut lire et
+        écrire : sinon il suffirait de s'y ajouter, ou de déplacer une branche
+        réservée, pour l'ouvrir."""
+        if self.env.su or self.env['aite.ecm.document']._is_manager():
+            return
+        for folder in self:
+            if not (folder.user_can(self.env.user, 'read')
+                    and folder.user_can(self.env.user, 'write')):
+                raise AccessError(_(
+                    "Le dossier « %s » est réservé : seuls un manager ou une "
+                    "personne qui peut y écrire le modifient.",
+                    folder.complete_name))
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        folders = super().create(vals_list)
+        # Contrôlé après coup : le parent peut venir du contexte.
+        folders.parent_id._check_folder_write()
+        return folders
+
+    def write(self, vals):
+        self._check_folder_write()
+        res = super().write(vals)
+        if vals.get('parent_id'):
+            self.parent_id._check_folder_write()
+        return res
+
+    def unlink(self):
+        self._check_folder_write()
+        return super().unlink()
+
     def user_can(self, user, operation='read'):
         """Droit de ``user`` sur le dossier (hérité de la branche) : aucune
         restriction, ou membre d'un groupe autorisé, ou personne nommée."""

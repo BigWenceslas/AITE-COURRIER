@@ -57,7 +57,7 @@ ROLE_USERS = [  # (login, prénom, nom, groupes)
     ("demo.agent2", "Boris", "Tchoumi", ['group_agent']),
     ("demo.agent3", "Clarisse", "Ekani", ['group_agent']),
     ("demo.assist1", "Nadège", "Fotso", ['group_assistant']),
-    ("demo.assist2", "Franck", "Onana", ['group_assistant']),
+    ("demo.assist2", "Franck", "Onana", ['group_assistant', 'group_rh']),
     ("demo.manager1", "Patrick", "Essomba", ['group_manager']),
     ("demo.manager2", "Solange", "Ngo Bassong", ['group_manager']),
     ("demo.compta", "Hervé", "Kenfack", ['group_compta']),
@@ -286,6 +286,8 @@ class DemoSeeder:
             self._ref('aite_courrier_base.group_agent').id, []) +
             self.by_group.get(self._ref('aite_courrier_base.group_assistant').id, []
                               )) or self.managers
+        self.hr = self.by_group.get(
+            self._ref('aite_courrier_base.group_rh').id, []) or self.managers
         self.actors = list(self.users.values())[:10] or self.managers
         Dept = self._model('hr.department')
         self.departments = Dept.search([('name', 'in', D.DEPARTMENTS)]) \
@@ -895,7 +897,9 @@ class DemoSeeder:
         kind = 'fournisseur' if index < self.counts['dossiers_fournisseur'] \
             else 'salarie'
         dtype = self._ref('aite_ecm_dossier.dossier_type_' + kind)
-        agent = self._choice(self.agents)
+        # Les dossiers du personnel sont réservés aux RH et aux managers.
+        agents = self.agents if kind == 'fournisseur' else self.hr
+        agent = self._choice(agents)
         if kind == 'fournisseur':
             partner = self._choice(self.companies)
             name = "Agrément fournisseur — %s" % partner.name
@@ -915,7 +919,7 @@ class DemoSeeder:
                           "Développeur", "Chargé de clientèle", "Technicien réseau",
                           "Juriste", "Agent d'accueil"])}
         vals = {'name': name, 'type_id': dtype.id, 'partner_id': partner.id,
-                'responsible_id': self._choice(self.agents + self.managers).id,
+                'responsible_id': self._choice(agents + self.managers).id,
                 'deadline': (self.now + timedelta(
                     days=self.rnd.randint(-20, 60))).date(),
                 'properties': props}
