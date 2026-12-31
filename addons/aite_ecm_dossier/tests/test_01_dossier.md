@@ -25,3 +25,5 @@
 | T15 Étape sans destinataire | Le circuit se lance et le fil le signale |
 | T16-T17 Reclassement | Les documents des dossiers du personnel suivent leur type, archivés compris ; ceux qui restent ouverts sont signalés |
 | T18 Historique du circuit | Les commentaires du circuit d'un dossier du personnel ne se lisent que par les RH et les managers |
+| T19 Pièce fournie | Un document que l'on ne peut pas ouvrir ne se rattache pas à une pièce |
+| T20 Dépôt sans lecture | Un dépôt dans un dossier où l'on écrit sans lire fournit la pièce ; le fil cite la référence, pas le titre |

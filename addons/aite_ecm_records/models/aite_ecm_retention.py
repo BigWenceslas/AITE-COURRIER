@@ -342,8 +342,15 @@ class AiteEcmDisposition(models.Model):
 
     @api.depends('line_ids')
     def _compute_line_count(self):
+        """Compte toutes les lignes, y compris celles que l'on ne voit pas :
+        le nombre est enregistré, et lu par tous."""
+        counts = {slip.id: count for slip, count in self.env[
+            'aite.ecm.disposition.line'].sudo()._read_group(
+                [('disposition_id', 'in', self.ids)],
+                ['disposition_id'], ['__count'])}
         for slip in self:
-            slip.line_count = len(slip.line_ids)
+            slip.line_count = counts.get(slip.id, 0) \
+                if slip == slip._origin else len(slip.line_ids)
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -364,13 +371,23 @@ class AiteEcmDisposition(models.Model):
         if self.state != 'draft':
             raise UserError(_("Le bordereau n'est plus modifiable."))
         # Avec les droits de l'appelant : un manager rassemble les documents
-        # des dossiers réservés.
+        # des dossiers réservés. Un bordereau ne porte que sur une société.
+        self.line_ids.unlink()
+        Line = self.env['aite.ecm.disposition.line'].sudo()
+        if Line.search([('disposition_id', '=', self.id)]
+                       ).document_id.company_id - self.env.company:
+            raise UserError(_(
+                "Ce bordereau contient des documents d'une autre société : "
+                "préparez-en un autre."))
+        taken = Line.search([
+            ('document_id', '!=', False),
+            ('disposition_id.state', '!=', 'cancel')]).document_id
         docs = self.env['aite.ecm.document'].search([
             ('retention_state', '=', 'expired'),
             ('final_fate', '=', 'destroy'),
             ('legal_hold_active', '=', False),
-            ('disposition_line_ids', '=', False)])
-        self.line_ids.unlink()
+            ('company_id', 'in', (False, self.env.company.id)),
+            ('id', 'not in', taken.ids)])
         self.write({'line_ids': [(0, 0, {
             'document_id': doc.id, 'reference': doc.reference,
             'title': doc.name, 'folder': doc.folder_id.complete_name or '',
@@ -390,11 +407,40 @@ class AiteEcmDisposition(models.Model):
         for slip in self:
             if not slip._is_manager():
                 raise AccessError(_("Seul un manager valide un bordereau."))
+            slip._check_every_line_visible()
+            slip._check_single_company()
             slip.write({'state': 'approved', 'approved_by': self.env.user.id,
                         'approval_date': fields.Datetime.now()})
             slip.message_post(body=_("Bordereau validé : %d document(s).")
                               % len(slip.line_ids))
         return True
+
+    def _check_every_line_visible(self):
+        """On ne valide, n'exécute ni ne supprime un bordereau dont on ne voit
+        qu'une partie."""
+        self.ensure_one()
+        domain = [('disposition_id', '=', self.id)]
+        Line = self.env['aite.ecm.disposition.line']
+        if Line.sudo().search_count(domain) != Line.search_count(domain):
+            raise UserError(_(
+                "Ce bordereau contient des documents d'une autre société : "
+                "activez toutes les sociétés concernées."))
+
+    def _check_single_company(self):
+        """Le certificat cite tous les titres : il ne peut appartenir qu'à
+        une société."""
+        self.ensure_one()
+        if len(self.line_ids.document_id.company_id
+               | self.line_ids.company_id) > 1:
+            raise UserError(_(
+                "Ce bordereau mêle des documents de plusieurs sociétés : "
+                "préparez-en un par société."))
+
+    def unlink(self):
+        self.check_access('unlink')
+        for slip in self:
+            slip._check_every_line_visible()
+        return super().unlink()
 
     def action_execute(self):
         """Élimination effective : les documents sont supprimés, le bordereau
@@ -404,6 +450,8 @@ class AiteEcmDisposition(models.Model):
                 raise UserError(_("Le bordereau doit être validé."))
             if not slip._is_manager():
                 raise AccessError(_("Seul un manager exécute un bordereau."))
+            slip._check_every_line_visible()
+            slip._check_single_company()
             held = slip.line_ids.filtered(
                 lambda l: l.document_id and l.document_id.legal_hold_active)
             if held:
@@ -416,8 +464,9 @@ class AiteEcmDisposition(models.Model):
                     continue
                 doc._audit(doc, _("Élimination (bordereau %s)") % slip.name,
                            'warn', line.retention_rule or '')
-                line.write({'destroyed': True,
-                            'sha256': doc.latest_version_id.sha256 or ''})
+                line._write_system({
+                    'destroyed': True,
+                    'sha256': doc.latest_version_id.sha256 or ''})
                 doc.sudo().with_context(disposition=SYSTEM_CALL).unlink()
             slip.write({'state': 'done',
                         'executed_date': fields.Datetime.now()})
@@ -436,6 +485,7 @@ class AiteEcmDisposition(models.Model):
         import base64
         folder = self.env.ref('aite_ecm_records.folder_records',
                               raise_if_not_found=False)
+        company = self.line_ids.company_id
         level = self.env.ref(
             'aite_courrier_base.confidentiality_confidential',
             raise_if_not_found=False) \
@@ -444,6 +494,7 @@ class AiteEcmDisposition(models.Model):
             'name': _("Certificat de destruction %s") % self.name,
             # Le certificat cite les titres : il suit le plus réservé.
             **({'confidentiality_id': level.id} if level else {}),
+            **({'company_id': company.id} if company else {}),
             'folder_id': folder.id if folder else False,
             'description': _("Bordereau %s exécuté le %s") % (
                 self.name, self.executed_date)})
@@ -462,6 +513,7 @@ class AiteEcmDispositionLine(models.Model):
     destruction (référence, titre, dossier, empreinte)."""
 
     _name = 'aite.ecm.disposition.line'
+    _inherit = 'aite.system.fields.mixin'
     _description = "Ligne de bordereau d'élimination"
 
     disposition_id = fields.Many2one(
@@ -474,12 +526,22 @@ class AiteEcmDispositionLine(models.Model):
     folder = fields.Char(string="Dossier")
     retention_rule = fields.Char(string="Règle appliquée")
     retention_deadline = fields.Date(string="Échéance")
-    sha256 = fields.Char(string="Empreinte au moment de la destruction")
+    sha256 = fields.Char(string="Empreinte au moment de la destruction",
+                         readonly=True)
     destroyed = fields.Boolean(string="Détruit", readonly=True)
     restricted = fields.Boolean(
         string="Document réservé", readonly=True,
         help="Le document détruit n'était pas ouvert à tous : sa ligne n'est "
              "lisible que des managers.")
+    company_id = fields.Many2one(
+        comodel_name='res.company', string="Société du document détruit",
+        readonly=True)
+
+    @api.model
+    def _system_fields(self):
+        """Posés à la destruction : ils disent qui peut encore lire la ligne."""
+        return super()._system_fields() | {
+            'destroyed', 'sha256', 'restricted', 'company_id'}
 
 
 class AiteEcmBox(models.Model):

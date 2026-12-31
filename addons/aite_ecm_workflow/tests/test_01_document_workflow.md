@@ -8,3 +8,4 @@
 | T04 Rejet | Rejet motivé par le manager → `wf_status = rejected`, document reste en brouillon |
 | T20 Accès à l'historique | Un agent ne trouve, ne compte ni ne lit les étapes d'un document qui lui est fermé ; créateur et manager les lisent ; un document en corbeille garde son historique lisible, un document détruit non |
 | T21 Assistant | L'assistant d'action et son commentaire ne se lisent que par leur auteur |
+| T22 Destinataires | Une étape confiée à un rôle ne notifie que ceux de ses membres qui peuvent ouvrir le document |

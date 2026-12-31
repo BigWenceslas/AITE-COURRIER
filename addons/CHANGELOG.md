@@ -1,5 +1,39 @@
 # Changelog — AITE Courrier / AITE ECM
 
+## 18.0.2.1.24 — Chaque société garde ce qui cite ses documents
+
+Lot « confidentialité », septième volet. Un document appartient à une société ;
+ce qui le cite n'était pas cloisonné.
+
+- **fix(ecm_document)** : les versions d'un document se lisent dans la société
+  de ce document, ses relations dans celles des deux documents reliés.
+- **fix(ecm_records)** : une ligne de bordereau reste dans la société de son
+  document, y compris après la destruction. La société et la réserve
+  enregistrées à ce moment ne s'écrivent plus par l'API.
+- **fix(ecm_records)** : un bordereau ne porte que sur une société, et son
+  certificat est rangé dans celle-ci. On ne valide, n'exécute ni ne supprime un
+  bordereau dont une partie est masquée ; son impression indique qu'elle est
+  partielle, et le nombre de documents reste exact.
+- **fix(ecm_records)** : rassembler deux fois les documents échus ne vide plus
+  le bordereau ; un bordereau annulé libère ses documents.
+- **fix(ecm_records)** : la revue de fin de conservation est confiée à une
+  personne qui peut ouvrir le document, et change de main si elle n'y a plus
+  accès.
+- **fix(ecm_workflow)** : une étape de circuit n'est confiée qu'aux personnes
+  qui peuvent ouvrir le document ; s'il n'y en a aucune, le fil le signale. La
+  mise à niveau retire les activités déjà confiées à d'autres.
+- **fix(ecm_dossier)** : on ne fournit comme pièce qu'un document que l'on peut
+  ouvrir. Le fil du dossier cite sa référence, et non plus son titre ; les
+  messages déjà publiés ne changent pas.
+
+**Ce qui change** sur une base à plusieurs sociétés : « Rassembler les
+documents échus » ne prend que ceux de la société principale active et les
+documents communs. Un bordereau déjà validé qui en mêle plusieurs ne s'exécute
+plus : l'annuler et en préparer un par société. À la mise à niveau, les lignes
+sans document sont réservées aux managers, faute de savoir de quelle société
+elles viennent, ainsi que les certificats qui les citent. Cela vaut aussi pour
+une ligne saisie à la main dans un bordereau en cours : un manager le soumet.
+
 ## 18.0.2.1.23 — Les journaux suivent les droits de ce qu'ils racontent
 
 Lot « confidentialité », sixième volet (S-09). Les historiques de circuit et

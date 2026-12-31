@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 import base64
+import importlib.util
 
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import TransactionCase, tagged
+from odoo.tools import file_path
 
 from odoo.addons.aite_courrier_base.models.aite_system_fields_mixin import (
     SYSTEM_CALL)
@@ -140,3 +142,42 @@ class TestDocumentWorkflow(TransactionCase):
         with self.assertRaises(AccessError):
             theirs.read(['comment'])
         self.assertEqual(wizard.comment, "Motif")
+
+    def test_22_steps_go_to_people_who_can_open(self):
+        """Une étape confiée à un rôle ne cite pas le document ailleurs."""
+        other = self.env['res.company'].create({'name': "Autre société"})
+        away = self.env['res.users'].with_context(
+            no_reset_password=True).create({
+                'name': "Ailleurs WF", 'login': "wf_ailleurs",
+                'email': "wf_ailleurs@aite.test", 'company_id': other.id,
+                'company_ids': [(6, 0, other.ids)], 'groups_id': [(6, 0, [
+                    self.env.ref('aite_courrier_base.group_agent').id])]})
+        doc = self._doc()
+        doc.add_version("procedure.pdf", PDF)
+        doc.action_wf_launch()
+        people = doc.sudo().activity_ids.user_id
+        self.assertIn(self.agent, people)
+        self.assertNotIn(away, people)
+        self.assertNotIn(away.partner_id, doc.sudo().message_partner_ids)
+        nobody = "aucune des personnes"
+        self.assertFalse(doc.sudo().message_ids.filtered(
+            lambda m: nobody in (m.body or '')))
+        step = doc.wf_step_id.sudo()
+        step.user_ids = away
+        doc.sudo()._wf_notify_step(step)
+        self.assertEqual(len(doc.sudo().message_ids.filtered(
+            lambda m: nobody in (m.body or ''))), 1)
+        # Mise à niveau : les activités posées avant sont retirées.
+        old = doc.sudo().activity_schedule(
+            'mail.mail_activity_data_todo', user_id=self.manager.id,
+            summary="[Circuit] Rédaction")
+        kept = doc.sudo().activity_ids
+        old.sudo().user_id = away
+        self.env.flush_all()
+        spec = importlib.util.spec_from_file_location('post_migrate', file_path(
+            'aite_ecm_workflow/migrations/18.0.2.0.4/post-migrate.py'))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.migrate(self.cr, '18.0.2.0.3')
+        self.env.invalidate_all()
+        self.assertEqual(doc.sudo().activity_ids, kept - old)

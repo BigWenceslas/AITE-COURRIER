@@ -243,3 +243,91 @@ class TestEcmVersionImmuable(TransactionCase):
         self.env.flush_all()
         self.env.invalidate_all()
         self._refused(self.doc.with_user(self.agent_b).action_mark_final)
+
+
+@tagged('post_install', '-at_install', 'aite_ecm_document')
+class TestEcmCompanies(TransactionCase):
+    """Versions et relations restent dans la société de leur document."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.here = cls.env.company
+        cls.other = cls.env['res.company'].create({'name': "Autre société"})
+        cls.users = {}
+        for role in ('agent', 'assistant', 'compta', 'signer', 'archive',
+                     'audit', 'manager', 'admin'):
+            cls.users[role] = cls._user(role, cls.here)
+        cls.both = cls._user('agent', cls.here | cls.other, 'deux')
+        cls.away, cls.common, cls.near = cls.env['aite.ecm.document'].create([
+            {'name': "Ailleurs", 'company_id': cls.other.id},
+            {'name': "Commun", 'company_id': False},
+            {'name': "Ici", 'company_id': cls.here.id}])
+        cls.docs = cls.away | cls.common | cls.near
+        for doc in cls.docs:
+            doc.add_version("%s.pdf" % doc.name, PDF)
+        cls.link_type = cls.env['aite.ecm.link.type'].search([], limit=1)
+        cls.links = cls.env['aite.ecm.document.link'].create([
+            {'document_id': source.id, 'target_id': target.id,
+             'link_type_id': cls.link_type.id}
+            for source, target in ((cls.near, cls.common),
+                                   (cls.near, cls.away),
+                                   (cls.away, cls.near),
+                                   (cls.common, cls.near))])
+        cls.env.flush_all()
+        cls.env.invalidate_all()
+
+    @classmethod
+    def _user(cls, role, companies, suffix=''):
+        login = 'societe_%s%s' % (role, suffix)
+        return cls.env['res.users'].with_context(no_reset_password=True).create({
+            'name': login, 'login': login, 'email': '%s@aite.test' % login,
+            'company_id': cls.here.id, 'company_ids': [Command.set(companies.ids)],
+            'groups_id': [Command.set(
+                [cls.env.ref('aite_courrier_base.group_%s' % role).id])]})
+
+    def test_30_versions_stay_in_their_company(self):
+        version = self.away.version_ids
+        domain = [('document_id', 'in', self.docs.ids)]
+        for role, user in self.users.items():
+            with self.subTest(role=role):
+                self.env.invalidate_all()
+                Version = version.with_user(user).browse()
+                self.assertEqual(Version.search(domain).document_id,
+                                 self.common | self.near)
+                for name in ('file_data', 'file_name', 'comment'):
+                    with self.assertRaises(AccessError):
+                        version.with_user(user).read([name])
+                self.assertTrue(
+                    self.common.with_user(user).version_ids.file_data)
+
+    def test_31_only_the_active_companies(self):
+        """Avec les deux sociétés, on lit celles qui sont activées."""
+        Version = self.env['aite.ecm.document.version'].with_user(self.both)
+        domain = [('document_id', 'in', self.docs.ids)]
+        self.assertEqual(len(Version.with_context(allowed_company_ids=(
+            self.here | self.other).ids).search(domain)), 3)
+        self.assertEqual(Version.with_context(
+            allowed_company_ids=self.other.ids).search(domain).document_id,
+            self.away | self.common)
+        self.away.with_user(self.both).with_context(
+            allowed_company_ids=self.other.ids).add_version("v2.pdf", PDF2)
+        self.assertEqual(len(self.away.version_ids), 2)
+
+    def test_32_links_stay_in_their_company(self):
+        for role in ('agent', 'audit', 'manager'):
+            with self.subTest(role=role):
+                self.env.invalidate_all()
+                user = self.users[role]
+                self.assertEqual(self.links.with_user(user).search(
+                    [('id', 'in', self.links.ids)]),
+                    self.links[0] | self.links[3])
+                near = self.near.with_user(user)
+                self.assertEqual(near.link_ids, self.links[0])
+                self.assertEqual(near.reverse_link_ids, self.links[3])
+                with self.assertRaises(AccessError):
+                    self.links[1].with_user(user).read(['target_id'])
+        with self.assertRaises(AccessError):
+            self.links.with_user(self.users['agent']).create({
+                'document_id': self.common.id, 'target_id': self.away.id,
+                'link_type_id': self.link_type.id})

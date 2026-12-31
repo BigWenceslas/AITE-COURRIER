@@ -19,3 +19,14 @@
 | T10-T11 Gel | État tenu par les deux actions ; périmètre d'un gel actif réservé aux managers et tracé |
 | T20-T22 Classement | Pas de sortie par déplacement, suppression ou archivage d'un dossier ; corbeille non purgée, restauration possible |
 | T30-T32 Écran et reste | Gel créé, posé et levé depuis la fiche ; motif réservé au manager et figé ; relations figées |
+
+## Sociétés (`test_03_restricted.py`, `TestSlipCompanies`)
+
+| Cas | Attendu |
+|---|---|
+| T10 Lecture | Une ligne ne se lit que dans la société de son document, avant et après destruction ; documents communs visibles de tous ; certificat dans la même société |
+| T11-T12 Bordereau | Ni validation, ni exécution, ni suppression d'un bordereau partiellement masqué ou mêlant deux sociétés ; « Rassembler » ne prend qu'une société |
+| T13-T14 Exactitude | Une impression partielle le dit ; société, réserve, empreinte et destruction ne s'écrivent pas |
+| T15 Mise à niveau | Une société : les anciennes lignes lui reviennent ; plusieurs : lignes et certificats aux managers |
+| T16, T18 Revue | Confiée au responsable, au propriétaire ou à un manager, s'il peut ouvrir le document ; change de main quand il n'y a plus accès |
+| T17 Purge | Un document détruit entre-temps compte encore : le bordereau mêlé reste refusé |

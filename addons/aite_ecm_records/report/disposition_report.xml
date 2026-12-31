@@ -48,6 +48,12 @@
                                 </tr>
                             </tbody>
                         </table>
+                        <p t-if="slip.line_count &gt; len(slip.line_ids)">
+                            <strong>Exemplaire partiel :</strong>
+                            <span t-out="slip.line_count - len(slip.line_ids)"/>
+                            document(s) que vous ne pouvez pas lire ne sont pas
+                            listés.
+                        </p>
                         <p t-if="slip.note"><strong>Observations :</strong> <span t-field="slip.note"/></p>
                         <p class="mt-4" style="font-size: 10px;">
                             Ce bordereau atteste de l'élimination des documents listés, à

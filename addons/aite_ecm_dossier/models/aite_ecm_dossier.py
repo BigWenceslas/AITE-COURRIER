@@ -172,22 +172,6 @@ class AiteEcmDossier(models.Model):
         self.ensure_one()
         return self.reference or self.name
 
-    def _wf_step_assignees(self, step):
-        """Une étape confiée à un rôle ne s'adresse qu'à ceux de ses membres
-        qui peuvent ouvrir le dossier."""
-        users = super()._wf_step_assignees(step)
-        return users.filtered(self._can_open)
-
-    def _wf_notify_step(self, step):
-        res = super()._wf_notify_step(step)
-        if (step.user_ids or step.role_ids) \
-                and not self._wf_step_assignees(step):
-            self.message_post(body=_(
-                "Étape « %s » : aucune des personnes prévues ne peut ouvrir ce "
-                "dossier. Un manager doit la traiter ou revoir le circuit.")
-                % step.name)
-        return res
-
     def _wf_on_finished(self):
         """Étape finale atteinte : le dossier se clôture s'il est complet."""
         for dossier in self:
@@ -216,10 +200,12 @@ class AiteEcmDossier(models.Model):
             lambda p: not p.document_id and p.document_type_id
             and p.document_type_id == document.type_id)[:1]
         if piece:
-            piece.document_id = document.id
+            piece._provide(document)
+            # Le fil est lu par des personnes qui n'ont pas les mêmes droits
+            # sur le document : pas de titre.
             self.message_post(body=_(
                 "Pièce « %s » fournie : %s") % (piece.name,
-                                                document.display_name))
+                                                document.reference))
         return piece
 
 
@@ -261,12 +247,31 @@ class AiteEcmDossierPiece(models.Model):
             else:
                 piece.state = 'provided'
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        pieces = super().create(vals_list)
+        pieces._check_document_read()
+        return pieces
+
     def write(self, vals):
         res = super().write(vals)
         if 'dossier_id' in vals:
             # Pas de pièce glissée dans un dossier où l'on n'écrit pas.
             self.check_access('write')
+        if vals.get('document_id'):
+            self._check_document_read()
         return res
+
+    def _provide(self, document):
+        """Fournit le document que l'utilisateur vient de déposer. Il peut
+        l'avoir rangé là où il écrit sans pouvoir lire."""
+        self.check_access('write')
+        self.sudo().document_id = document.id
+
+    def _check_document_read(self):
+        """On ne fournit pas un document que l'on ne peut pas ouvrir."""
+        if not self.env.su:
+            self.document_id.check_access('read')
 
     def action_open_document(self):
         self.ensure_one()
@@ -312,7 +317,7 @@ class AiteEcmDocument(models.Model):
             if piece_id:
                 piece = self.env['aite.ecm.dossier.piece'].browse(piece_id)
                 if piece.exists() and not piece.document_id:
-                    piece.document_id = doc.id
+                    piece._provide(doc)
                     continue
             dossier._attach_document_to_piece(doc)
         return docs

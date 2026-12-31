@@ -4,7 +4,7 @@ Trois niveaux de vérification, complémentaires et tous rejouables :
 
 | Niveau | Ce qu'il éprouve | Outil | Volume |
 | --- | --- | --- | --- |
-| **Tests unitaires et d'intégration** | règles métier, droits, calculs, contrôleurs HTTP | tests Odoo (`--test-enable`) | **396 tests**, 25 modules |
+| **Tests unitaires et d'intégration** | règles métier, droits, calculs, contrôleurs HTTP | tests Odoo (`--test-enable`) | **411 tests**, 25 modules |
 | **Recette applicative (UAT)** | parcours réels, dans un vrai navigateur, sous l'identité des rôles | `docs/recette/uat_runner.py` (Playwright) | **18 scénarios**, 49 captures |
 | **Recette des interfaces** | WebDAV, API REST, lien de partage — vus d'un client externe | `docs/recette/uat_interfaces.py` | **18 contrôles** |
 
@@ -77,13 +77,13 @@ l'`addons_path`) : 26 modules, 342 tests au 25/09/2026.
 | `aite_courrier_webdav` | 16 | service WebDAV du courrier, contrôle d'accès |
 | `aite_courrier_portal` | 13 | cloisonnement des tiers, dépôt multi-fichiers et refus tracés, suivi, pièces à jeton |
 | `aite_courrier` | 1 | tableau de bord (clés de boucle, agrégats) |
-| `aite_ecm_document` | 37 | document, versions, réservation, corbeille, droits, explorateur |
-| `aite_ecm_workflow` | 6 | circuits polymorphes sur les documents, accès à l'historique |
-| `aite_ecm_dossier` | 23 | dossiers métier, complétude, circuit, accès aux dossiers du personnel |
+| `aite_ecm_document` | 40 | document, versions, réservation, corbeille, droits, explorateur, cloisonnement par société |
+| `aite_ecm_workflow` | 7 | circuits polymorphes sur les documents, accès à l'historique |
+| `aite_ecm_dossier` | 25 | dossiers métier, complétude, circuit, accès aux dossiers du personnel |
 | `aite_ecm_share` | 39 | validité des liens, filigrane, accès public, quotas |
 | `aite_ecm_api` | 9 | clé d'API, lecture, écriture, droits du porteur, OpenAPI |
 | `aite_courrier_ecm` | 19 | miroir des pièces de courrier vers l'ECM |
-| `aite_ecm_records` | 29 | règles, échéances, gel juridique (marqueur périmé compris, tenue côté serveur), bordereaux, boîtes |
+| `aite_ecm_records` | 38 | règles, échéances, gel juridique (marqueur périmé compris, tenue côté serveur), bordereaux, boîtes, cloisonnement par société |
 | `aite_ecm_sae` | 16 | scellement, chaîne de preuve, horodatage, export SEDA, accès au journal de preuve |
 | `aite_ecm_webdav` | 23 | serveur WebDAV ECM (PROPFIND, GET, PUT, LOCK, MOVE) |
 | `aite_ecm_office` | 4 | jetons WOPI, aller-retour Google Docs |

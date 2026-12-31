@@ -229,6 +229,19 @@ class AiteEcmDocument(models.Model):
         docs._retention_compute()
         return len(docs)
 
+    def _retention_reviewer(self):
+        """Qui décide du sort final : le responsable désigné, sinon le
+        propriétaire, sinon un manager — s'il peut ouvrir le document."""
+        self.ensure_one()
+        for user in self.retention_rule_id.review_user_id | self.owner_id:
+            if user.active and self._can_open(user):
+                return user
+        managers = self.env['res.users'].search([
+            ('groups_id', 'in', self.env.ref(
+                'aite_courrier_base.group_manager').ids),
+            ('share', '=', False)], order='id')
+        return next((user for user in managers if self._can_open(user)), None)
+
     @api.model
     def _cron_retention(self):
         """Recalcule la politique et signale les échéances (quotidien)."""
@@ -237,9 +250,18 @@ class AiteEcmDocument(models.Model):
                                       ('legal_hold_active', '=', False)])
         to_review = expired.filtered(lambda d: d.final_fate == 'review')
         for doc in to_review:
-            user = doc.retention_rule_id.review_user_id or doc.owner_id
-            if not user or doc.activity_ids.filtered(
-                    lambda a: a.summary and a.summary.startswith("[Conservation]")):
+            asked = doc.activity_ids.filtered(
+                lambda a: a.summary and a.summary.startswith("[Conservation]"))
+            # La personne n'a plus accès au document : la revue change de main.
+            gone = asked.filtered(lambda a, d=doc: not (
+                a.user_id.active and d._can_open(a.user_id)))
+            gone.unlink()
+            if asked - gone:
+                continue
+            user = doc._retention_reviewer()
+            if not user:
+                _logger.warning("[records] %s : personne pour la revue de fin "
+                                "de conservation", doc.reference)
                 continue
             doc.sudo().activity_schedule(
                 'mail.mail_activity_data_todo', user_id=user.id,
@@ -435,9 +457,13 @@ class AiteEcmDocument(models.Model):
                     "Ces documents sont sous politique de conservation : "
                     "passez par un bordereau d'élimination (%s).",
                     ", ".join(kept[:5].mapped('reference'))))
-        # Un bordereau garde la trace du document : elle reste réservée.
-        self.filtered(lambda d: d._is_restricted()).sudo(
-            ).disposition_line_ids.write({'restricted': True})
+        # Un bordereau garde la trace du document : elle reste réservée, et
+        # dans sa société.
+        lines = self.env['aite.ecm.disposition.line'].sudo().search(
+            [('document_id', 'in', self.ids)])
+        for doc, cited in lines.grouped('document_id').items():
+            cited.write({'restricted': doc._is_restricted(),
+                         'company_id': doc.company_id.id})
         return super().unlink()
 
     @api.model

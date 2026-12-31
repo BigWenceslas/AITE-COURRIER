@@ -337,3 +337,39 @@ class TestEcmDossierAccess(TransactionCase):
         for user in (self.hr, self.manager):
             self.assertEqual(History.with_user(user).search(
                 [('circuit_id', '=', circuit.id)]).comment, "Motif")
+
+    def test_19_piece_of_a_document_one_cannot_open(self):
+        """Fournir une pièce exige de pouvoir ouvrir le document."""
+        other = self.env['res.company'].create({'name': "Autre société"})
+        away, near = self.env['aite.ecm.document'].create([
+            {'name': "Ailleurs", 'company_id': other.id}, {'name': "Ici"}])
+        dossier = self.env['aite.ecm.dossier'].with_user(self.manager).create({
+            'name': "Dossier", 'type_id': self.file.type_id.id,
+            'piece_ids': [(0, 0, {'name': "Pièce"})]})
+        piece = dossier.piece_ids[:1]
+        with self.assertRaises(AccessError):
+            piece.document_id = away
+        with self.assertRaises(AccessError):
+            piece.create({'dossier_id': dossier.id, 'name': "Autre",
+                          'document_id': away.id})
+        piece.document_id = near
+        self.assertEqual(piece.document_id.name, "Ici")
+
+    def test_20_drop_where_one_cannot_read(self):
+        """Déposer là où l'on écrit sans lire fournit quand même la pièce."""
+        agents = self.env.ref('aite_courrier_base.group_agent')
+        managers = self.env.ref('aite_courrier_base.group_manager')
+        drop = self.env['aite.ecm.folder'].create({
+            'name': "Dépôt", 'read_group_ids': [(6, 0, managers.ids)],
+            'write_group_ids': [(6, 0, (agents | managers).ids)]})
+        dossier = self.Dossier.with_user(self.agent).create({
+            'name': "Fournisseur", 'type_id': self.supplier.id})
+        piece = dossier.piece_ids.filtered('document_type_id')[:1]
+        doc = self.env['aite.ecm.document'].with_user(self.agent).create({
+            'name': "Titre réservé", 'folder_id': drop.id,
+            'type_id': piece.document_type_id.id,
+            'res_model': dossier._name, 'res_id': dossier.id})
+        self.assertEqual(piece.sudo().document_id, doc.sudo())
+        bodies = " ".join(str(m.body) for m in dossier.sudo().message_ids)
+        self.assertIn(doc.sudo().reference, bodies)
+        self.assertNotIn("Titre réservé", bodies)

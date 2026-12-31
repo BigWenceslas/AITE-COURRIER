@@ -258,11 +258,13 @@ class AiteWorkflowMixin(models.AbstractModel):
         return True
 
     def _wf_step_assignees(self, step):
+        """Une étape ne s'adresse qu'aux personnes prévues qui peuvent ouvrir
+        l'enregistrement (``_can_open``, ``aite.ecm.followers.mixin``)."""
         users = step.user_ids
         if not users and step.role_ids:
             users = self.env['res.users'].search([
                 ('groups_id', 'in', step.role_ids.ids), ('share', '=', False)])
-        return users
+        return users.filtered(self._can_open)
 
     def _wf_notify_step(self, step):
         self.ensure_one()
@@ -275,6 +277,12 @@ class AiteWorkflowMixin(models.AbstractModel):
                 user_id=user.id,
                 date_deadline=(self.wf_deadline.date()
                                if self.wf_deadline else None))
+        if (step.user_ids or step.role_ids) \
+                and not self._wf_step_assignees(step):
+            self.message_post(body=_(
+                "Étape « %s » : aucune des personnes prévues ne peut ouvrir "
+                "cet enregistrement. Un manager doit la traiter ou revoir le "
+                "circuit.") % step.name)
         return True
 
     # ------------------------------------------------------------------ #
